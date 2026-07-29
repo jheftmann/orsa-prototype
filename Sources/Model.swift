@@ -34,6 +34,12 @@ enum Layout {
     /// How fast top slivers slide up relative to the expanded card's scroll.
     /// 0 = they hold position, 1 = they track the card exactly. Tunable.
     static let sliverParallax: CGFloat = 0.5
+
+    /// How much taller than the screen a card body is, i.e. how far the
+    /// expanded card can travel up over the header before its content ends.
+    static let overscroll: CGFloat = 260
+
+    static let slide = Animation.smooth(duration: 0.4)
 }
 
 struct Trip: Identifiable {
@@ -44,30 +50,4 @@ struct Trip: Identifiable {
 
 enum Mock {
     static let trips = [Trip(name: "Trip 1", dates: "Mar 14 – Mar 22")]
-
-    static let notifications = [
-        ("Flight delayed", "AA118 now departs 4:35 PM, gate B12"),
-        ("Check-in open", "Hotel Kabuki check-in opens at 3:00 PM"),
-        ("Gap detected", "No transport booked between airport and hotel"),
-        ("Price drop", "Your return flight dropped $84"),
-        ("Reminder", "Passport expires within 6 months of travel"),
-        ("Weather", "Rain expected Mar 16 — pack a shell"),
-        ("Booking confirmed", "Dinner at Rintaro, Mar 17 at 7:30 PM"),
-        ("Gap detected", "Mar 19 has no accommodation booked"),
-        ("Schedule change", "Train NR402 moved 12 minutes earlier"),
-        ("Collaborator", "Sam added two stops to the itinerary"),
-    ]
-
-    static let segments = [
-        ("Flight", "SFO → NRT", "Mar 14 · 11:20 AM"),
-        ("Transfer", "Narita Express to Tokyo Station", "Mar 15 · 3:40 PM"),
-        ("Hotel", "Hotel Kabuki, 3 nights", "Mar 15 · 5:00 PM"),
-        ("Dinner", "Rintaro", "Mar 17 · 7:30 PM"),
-        ("Train", "Tokyo → Kyoto, Nozomi 21", "Mar 18 · 9:03 AM"),
-        ("Hotel", "Ryokan Genhouin, 2 nights", "Mar 18 · 1:00 PM"),
-        ("Activity", "Fushimi Inari, early morning", "Mar 19 · 6:30 AM"),
-        ("Train", "Kyoto → Osaka", "Mar 20 · 11:15 AM"),
-        ("Hotel", "Conrad Osaka, 1 night", "Mar 20 · 2:00 PM"),
-        ("Flight", "KIX → SFO", "Mar 22 · 5:55 PM"),
-    ]
 }

@@ -1,62 +1,82 @@
 import SwiftUI
+import Observation
 
+/// Same reason as `Nav` — writes from a child's escaping closure need a
+/// reference type to reliably invalidate the view.
+@Observable
+final class Stack {
+    var expanded: Panel = .itinerary
+    var scrollOffset: CGFloat = 0
+}
+
+/// The card stack only. The header is owned by RootView and sits behind these.
 struct TripDetailView: View {
     let trip: Trip
-    var onBack: () -> Void
+    let width: CGFloat
+    let screenH: CGFloat
+    let headerBottom: CGFloat
 
-    @State private var expanded: Panel = .itinerary
-    @State private var scrollOffset: CGFloat = 0
+    @State private var stack = Stack()
 
     var body: some View {
-        GeometryReader { geo in
-            let safeTop = SafeArea.top
-            let safeBottom = SafeArea.bottom
-            let screenH = geo.size.height
-            let headerBottom = safeTop + Layout.headerBar
+        let safeBottom = Screen.bottom
+        let expanded = stack.expanded
+        let scrollOffset = stack.scrollOffset
+        let behind = Panel.allCases.filter { $0.rawValue < expanded.rawValue }
+        let inFront = Panel.allCases.filter { $0.rawValue > expanded.rawValue }
 
-            let behind = Panel.allCases.filter { $0.rawValue < expanded.rawValue }
-            let inFront = Panel.allCases.filter { $0.rawValue > expanded.rawValue }
+        ZStack(alignment: .top) {
+            // Drawn back to front. Every panel is a full-height solid card; what
+            // makes one look like a sliver is simply the card in front of it
+            // starting lower down.
+            // Listed explicitly rather than via ForEach: ForEach reused its
+            // children and stopped re-invoking the builder, so the cards kept
+            // stale positions when `expanded` changed.
+            card(.notifications, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
+            card(.map, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
+            card(.itinerary, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
 
-            ZStack(alignment: .top) {
-                Color.white
-
-                Header(safeTop: safeTop, trip: trip, onBack: onBack)
-
-                // Drawn back to front. Every panel is a full-height solid card; what
-                // makes one look like a sliver is simply the card in front of it
-                // starting lower down.
-                ForEach(Panel.allCases) { panel in
-                    PanelCard(
-                        panel: panel,
-                        isExpanded: panel == expanded,
-                        top: top(for: panel,
-                                 behind: behind,
-                                 inFront: inFront,
-                                 headerBottom: headerBottom,
-                                 screenH: screenH,
-                                 safeBottom: safeBottom),
-                        screenH: screenH,
-                        onScroll: { scrollOffset = $0 },
-                        onTap: {
-                            scrollOffset = 0
-                            withAnimation(Layout.slide) { expanded = panel }
-                        }
-                    )
-                }
-
-                fab(screenH: screenH, width: geo.size.width, safeBottom: safeBottom)
-            }
-            .frame(width: geo.size.width, height: screenH)
+            Circle()
+                .fill(Color(red: 0.89, green: 0.36, blue: 0.32))
+                .frame(width: Layout.fabSize, height: Layout.fabSize)
+                .padding(.trailing, Layout.gutter)
+                .padding(.bottom, safeBottom + Layout.gutter)
+                .frame(width: width, height: screenH, alignment: .bottomTrailing)
         }
-        .ignoresSafeArea()
+        .frame(width: width, height: screenH)
+    }
+
+    private func card(_ panel: Panel,
+                      _ expanded: Panel,
+                      _ behind: [Panel],
+                      _ inFront: [Panel],
+                      _ screenH: CGFloat,
+                      _ safeBottom: CGFloat,
+                      _ scrollOffset: CGFloat) -> some View {
+        PanelCard(
+            panel: panel,
+            expanded: expanded,
+            top: top(for: panel,
+                     behind: behind,
+                     inFront: inFront,
+                     screenH: screenH,
+                     safeBottom: safeBottom,
+                     scrollOffset: scrollOffset),
+            screenH: screenH,
+            onScroll: { stack.scrollOffset = $0 },
+            onTap: {
+                stack.scrollOffset = 0
+                stack.expanded = panel
+            }
+        )
     }
 
     private func top(for panel: Panel,
                      behind: [Panel],
                      inFront: [Panel],
-                     headerBottom: CGFloat,
                      screenH: CGFloat,
-                     safeBottom: CGFloat) -> CGFloat {
+                     safeBottom: CGFloat,
+                     scrollOffset: CGFloat) -> CGFloat {
         if let i = behind.firstIndex(of: panel) {
             // Slides up as the expanded card scrolls, then clamps under the header.
             return max(headerBottom,
@@ -68,28 +88,21 @@ struct TripDetailView: View {
         }
         return headerBottom + CGFloat(behind.count) * Layout.sliver
     }
-
-    private func fab(screenH: CGFloat, width: CGFloat, safeBottom: CGFloat) -> some View {
-        Circle()
-            .fill(Color(red: 0.89, green: 0.36, blue: 0.32))
-            .frame(width: Layout.fabSize, height: Layout.fabSize)
-            .padding(.trailing, 24)
-            .padding(.bottom, safeBottom + 12)
-            .frame(width: width, height: screenH, alignment: .bottomTrailing)
-    }
 }
 
 /// One panel. Identical view structure whether expanded or collapsed — only `top`
 /// changes — so switching panels animates as a slide instead of a swap.
 private struct PanelCard: View {
     let panel: Panel
-    let isExpanded: Bool
+    let expanded: Panel
     let top: CGFloat
     let screenH: CGFloat
     var onScroll: (CGFloat) -> Void
     var onTap: () -> Void
 
     @State private var position = ScrollPosition(edge: .top)
+
+    private var isExpanded: Bool { panel == expanded }
 
     var body: some View {
         ScrollView {
@@ -115,34 +128,12 @@ private struct PanelCard: View {
         }
         .frame(height: max(screenH - top, 1))
         .offset(y: top)
+        // Keyed to `expanded`, not `top` — `top` also moves with scroll parallax,
+        // which must not animate.
+        .animation(Layout.slide, value: expanded)
         .onChange(of: isExpanded) { _, nowExpanded in
             if !nowExpanded { position.scrollTo(edge: .top) }
         }
         .onTapGesture { if !isExpanded { onTap() } }
-    }
-}
-
-private struct Header: View {
-    let safeTop: CGFloat
-    let trip: Trip
-    var onBack: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: safeTop)
-            HStack(spacing: 8) {
-                Text("All trips")
-                    .foregroundStyle(.black.opacity(0.4))
-                    .onTapGesture(perform: onBack)
-                Text("/").foregroundStyle(.black.opacity(0.25))
-                Text("\(trip.name) detail").fontWeight(.semibold)
-                Spacer()
-                Circle().fill(.brown.opacity(0.6)).frame(width: 20, height: 20)
-            }
-            .font(.system(size: 15))
-            .padding(.horizontal, 16)
-            .frame(height: Layout.headerBar)
-        }
-        .background(Color.white)
     }
 }

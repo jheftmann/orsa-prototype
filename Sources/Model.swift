@@ -31,6 +31,10 @@ enum Layout {
     static let cardCorner: CGFloat = 16
     static let fabSize: CGFloat = 48
 
+    /// One gutter for everything that sits against the screen edge — header,
+    /// avatar, card content, FAB.
+    static let gutter: CGFloat = 16
+
     /// How fast top slivers slide up relative to the expanded card's scroll.
     /// 0 = they hold position, 1 = they track the card exactly. Tunable.
     static let sliverParallax: CGFloat = 0.5
@@ -39,7 +43,11 @@ enum Layout {
     /// expanded card can travel up over the header before its content ends.
     static let overscroll: CGFloat = 260
 
-    static let slide = Animation.smooth(duration: 0.4)
+    /// Card expand/collapse. Quick, with a little overshoot as it lands.
+    static var slide: Animation { .spring(response: 0.34, dampingFraction: 0.68) }
+
+    /// Pushing into a trip — slightly longer, barely any bounce.
+    static var present: Animation { .spring(response: 0.42, dampingFraction: 0.82) }
 }
 
 struct Trip: Identifiable {

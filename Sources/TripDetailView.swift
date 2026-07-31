@@ -15,6 +15,9 @@ struct TripDetailView: View {
     let width: CGFloat
     let screenH: CGFloat
     let headerBottom: CGFloat
+    /// Gap between stacked slivers. Compressed while the create sheet is open so
+    /// the stack tightens toward the header instead of sliding off it.
+    let sliverSpacing: CGFloat
 
     @State private var stack = Stack()
 
@@ -35,15 +38,11 @@ struct TripDetailView: View {
             card(.notifications, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
             card(.map, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
             card(.itinerary, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
-
-            Circle()
-                .fill(Color(red: 0.89, green: 0.36, blue: 0.32))
-                .frame(width: Layout.fabSize, height: Layout.fabSize)
-                .padding(.trailing, Layout.gutter)
-                .padding(.bottom, safeBottom + Layout.gutter)
-                .frame(width: width, height: screenH, alignment: .bottomTrailing)
         }
-        .frame(width: width, height: screenH)
+        // `.top` matters: without it the frame centres the stack vertically, and
+        // since the cards' offsets don't contribute to layout height, the whole
+        // stack drifts down by half the leftover space.
+        .frame(width: width, height: screenH, alignment: .top)
     }
 
     private func card(_ panel: Panel,
@@ -79,14 +78,15 @@ struct TripDetailView: View {
                      scrollOffset: CGFloat) -> CGFloat {
         if let i = behind.firstIndex(of: panel) {
             // Slides up as the expanded card scrolls, then clamps under the header.
+            // The first one never moves — it's already at the header.
             return max(headerBottom,
-                       headerBottom + CGFloat(i) * Layout.sliver - scrollOffset * Layout.sliverParallax)
+                       headerBottom + CGFloat(i) * sliverSpacing - scrollOffset * Layout.sliverParallax)
         }
         if let j = inFront.firstIndex(of: panel) {
             // Docked to the bottom; never moves.
             return screenH - safeBottom - CGFloat(inFront.count - j) * Layout.sliver
         }
-        return headerBottom + CGFloat(behind.count) * Layout.sliver
+        return headerBottom + CGFloat(behind.count) * sliverSpacing
     }
 }
 

@@ -14,71 +14,205 @@ struct OrsaProtoApp: App {
 @Observable
 final class Nav {
     var open: Trip?
+    var showingSettings = false
+    var adding = false
+    var draft = ""
 }
 
-/// Owns the header so it is one persistent view across both screens — that's what
-/// keeps "All trips" stationary while the rest of the breadcrumb fades in. It also
-/// sits on the background layer, behind the cards, so cards can scroll over it.
+/// Owns the header so it is one persistent view across every screen — that's
+/// what keeps "All trips" stationary while the rest of the breadcrumb fades in.
+/// It also sits on the background layer, behind the cards, so cards can scroll
+/// over it. The add button lives here too, so it can travel continuously
+/// between the screen corner and the create sheet.
 struct RootView: View {
     @State private var nav = Nav()
+    @State private var keyboard = Keyboard()
+    @FocusState private var typing: Bool
+
+    /// UIHostingController translates the whole root upward when the keyboard
+    /// appears, and `.ignoresSafeArea(.keyboard)` does not prevent it. Measured
+    /// here so it can be cancelled out, leaving the header genuinely fixed.
+    @State private var hostShift: CGFloat = 0
 
     var body: some View {
         let size = Screen.size
         let headerBottom = Screen.top + Layout.headerBar
         let open = nav.open
         let isOpen = open != nil
+        let settings = nav.showingSettings
+        let adding = nav.adding
 
-        ZStack(alignment: .top) {
+        // The sheet rides on top of the keyboard, and parks fully offscreen when closed.
+        let sheetTop = adding
+            ? size.height - keyboard.height - Layout.sheetHeight
+            : size.height
+
+        // Screen corner when idle; the sheet's top-right while creating.
+        let buttonTop = adding
+            ? sheetTop + Layout.sheetButtonInset
+            : size.height - Screen.bottom - Layout.gutter - Layout.addButton
+
+        // With the sheet open the card stack tightens toward the header: the
+        // topmost card holds its position and the ones below ride up, so each
+        // sliver peeks at roughly half height.
+        let sliverSpacing = adding ? Layout.sliver * Layout.sheetCompression : Layout.sliver
+
+        ZStack(alignment: .topLeading) {
+            // Sibling of the content, so cancelling the shift below can't feed
+            // back into this measurement.
+            GeometryReader { g in
+                Color.clear.onChange(of: g.frame(in: .global).minY, initial: true) { _, y in
+                    hostShift = y
+                }
+            }
+            .allowsHitTesting(false)
+
+            ZStack(alignment: .topLeading) {
             Color.white
 
-            Header(safeTop: Screen.top, trip: open) { nav.open = nil }
+            Header(safeTop: Screen.top,
+                   trip: open,
+                   showingSettings: settings,
+                   onExitTrip: { changeView { nav.open = nil } },
+                   onExitSettings: { changeView { nav.showingSettings = false } },
+                   onAvatar: { changeView { nav.showingSettings = true } })
+                .animation(Layout.push, value: settings)
                 .animation(Layout.present, value: isOpen)
 
-            TripsList(headerBottom: headerBottom) { trip in nav.open = trip }
-                .opacity(isOpen ? 0 : 1)
-                .allowsHitTesting(!isOpen)
-                .animation(Layout.present, value: isOpen)
+            // Content slides left as Settings pushes in over it.
+            trips(headerBottom: headerBottom, isOpen: isOpen)
+                .offset(x: settings ? -size.width * 0.25 : 0)
+                .animation(Layout.push, value: settings)
 
-            // Always in the hierarchy, parked off the bottom of the screen when
-            // closed. Animating a plain offset is far more predictable than
-            // relying on insertion transitions.
-            TripDetailView(trip: open ?? Mock.trips[0],
-                           width: size.width,
-                           screenH: size.height,
-                           headerBottom: headerBottom)
-                .offset(y: isOpen ? 0 : size.height)
-                .allowsHitTesting(isOpen)
-                .animation(Layout.present, value: isOpen)
+            detail(open: open, size: size, headerBottom: headerBottom,
+                   isOpen: isOpen, spacing: sliverSpacing)
+                .offset(x: settings ? -size.width * 0.25 : 0)
+                .animation(Layout.push, value: settings)
+                .animation(Layout.present, value: sliverSpacing)
+
+            SettingsView(width: size.width, screenH: size.height, headerBottom: headerBottom)
+                .offset(x: settings ? 0 : size.width)
+                .allowsHitTesting(settings)
+                .animation(Layout.push, value: settings)
+
+            AddSheet(placeholder: isOpen ? "Add a segment" : "Add a trip",
+                     width: size.width,
+                     height: Layout.sheetHeight + keyboard.height,
+                     text: $nav.draft,
+                     isFocused: $typing,
+                     onDismiss: closeSheet)
+                .offset(y: sheetTop)
+                .allowsHitTesting(adding)
+                .animation(Layout.present, value: sheetTop)
+
+            addButton
+                .offset(x: size.width - Layout.gutter - Layout.addButton, y: buttonTop)
+                .opacity(settings ? 0 : 1)
+                .allowsHitTesting(!settings)
+                .animation(Layout.present, value: buttonTop)
+                .animation(Layout.push, value: settings)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            // Cancel the hosting controller's keyboard translation so the header
+            // stays genuinely fixed. Content parallax is applied separately.
+            .offset(y: -hostShift)
         }
-        .frame(width: size.width, height: size.height)
-        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea(.container, edges: .all)
+        // Without this, SwiftUI shoves the whole root up when the keyboard opens.
+        // The sheet is positioned from `Keyboard.height` instead.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    private func trips(headerBottom: CGFloat, isOpen: Bool) -> some View {
+        TripsList(headerBottom: headerBottom) { trip in changeView { nav.open = trip } }
+            .opacity(isOpen ? 0 : 1)
+            .allowsHitTesting(!isOpen)
+            .animation(Layout.present, value: isOpen)
+    }
+
+    private func detail(open: Trip?, size: CGSize, headerBottom: CGFloat,
+                        isOpen: Bool, spacing: CGFloat) -> some View {
+        // Always mounted, parked off the bottom when closed. Animating a plain
+        // offset is far more predictable than relying on insertion transitions.
+        TripDetailView(trip: open ?? Mock.trips[0],
+                       width: size.width,
+                       screenH: size.height,
+                       headerBottom: headerBottom,
+                       sliverSpacing: spacing)
+            .offset(y: isOpen ? 0 : size.height)
+            .allowsHitTesting(isOpen)
+            .animation(Layout.present, value: isOpen)
+    }
+
+    private var addButton: some View {
+        Circle()
+            .fill(Color(red: 0.89, green: 0.36, blue: 0.32))
+            .frame(width: Layout.addButton, height: Layout.addButton)
+            .contentShape(Circle())
+            .onTapGesture { nav.adding ? closeSheet() : openSheet() }
+    }
+
+    private func openSheet() {
+        nav.adding = true
+        typing = true
+    }
+
+    private func closeSheet() {
+        nav.adding = false
+        typing = false
+        nav.draft = ""
+    }
+
+    /// Any change of view dismisses the create sheet — leaving it open across a
+    /// navigation would strand a half-typed draft on an unrelated screen.
+    private func changeView(_ change: () -> Void) {
+        closeSheet()
+        change()
     }
 }
 
 struct Header: View {
     let safeTop: CGFloat
     let trip: Trip?
-    var onBack: () -> Void
+    let showingSettings: Bool
+    var onExitTrip: () -> Void
+    var onExitSettings: () -> Void
+    var onAvatar: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: safeTop)
             HStack(spacing: 8) {
-                Text("All trips")
-                    .fontWeight(trip == nil ? .semibold : .regular)
-                    .foregroundStyle(trip == nil ? .black : .black.opacity(0.4))
-                    .onTapGesture { if trip != nil { onBack() } }
+                if showingSettings {
+                    // Back arrow rather than a parent label: this is a change of
+                    // view, not a layer within one.
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.black.opacity(0.45))
+                        .onTapGesture(perform: onExitSettings)
+                    Text("/").foregroundStyle(.black.opacity(0.25))
+                    Text("Settings & Account").fontWeight(.semibold)
+                } else {
+                    Text("All trips")
+                        .fontWeight(trip == nil ? .semibold : .regular)
+                        .foregroundStyle(trip == nil ? .black : .black.opacity(0.4))
+                        .onTapGesture { if trip != nil { onExitTrip() } }
 
-                if let trip {
-                    HStack(spacing: 8) {
-                        Text("/").foregroundStyle(.black.opacity(0.25))
-                        Text("\(trip.name) detail").fontWeight(.semibold)
+                    if let trip {
+                        HStack(spacing: 8) {
+                            Text("/").foregroundStyle(.black.opacity(0.25))
+                            Text("\(trip.name) detail").fontWeight(.semibold)
+                        }
+                        .transition(.opacity)
                     }
-                    .transition(.opacity)
                 }
 
                 Spacer()
+
                 Circle().fill(.brown.opacity(0.6)).frame(width: 20, height: 20)
+                    .contentShape(Circle())
+                    .onTapGesture(perform: onAvatar)
             }
             .font(.system(size: 15))
             .padding(.horizontal, Layout.gutter)

@@ -29,7 +29,19 @@ enum Layout {
     static let headerBar: CGFloat = 46
     static let sliver: CGFloat = 48
     static let cardCorner: CGFloat = 16
-    static let fabSize: CGFloat = 48
+
+    /// "atom / add button" in Figma — the circle that opens the create sheet and
+    /// becomes its close control.
+    static let addButton: CGFloat = 48
+
+    /// Arbitrary for now; in the real app the sheet sizes to its content.
+    static let sheetHeight: CGFloat = 210
+    /// Inset of the add button from the sheet's top-right corner.
+    static let sheetButtonInset: CGFloat = 20
+
+    /// Sliver spacing multiplier while the create sheet is open — the stack
+    /// compresses so each card peeks at about half its usual height.
+    static let sheetCompression: CGFloat = 0.5
 
     /// One gutter for everything that sits against the screen edge — header,
     /// avatar, card content, FAB.
@@ -48,6 +60,10 @@ enum Layout {
 
     /// Pushing into a trip — slightly longer, barely any bounce.
     static var present: Animation { .spring(response: 0.42, dampingFraction: 0.82) }
+
+    /// Changing views (horizontal). Vertical motion is reserved for layers
+    /// *within* a view; horizontal means you've gone somewhere else.
+    static var push: Animation { .spring(response: 0.42, dampingFraction: 0.86) }
 }
 
 struct Trip: Identifiable {

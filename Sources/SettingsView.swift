@@ -13,10 +13,6 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Use system sheet", isOn: $nav.useSystemSheet)
                 .font(.system(size: 15))
-
-            Text("Custom is what we're using. System sheets can't do full-bleed, an undimmed page, even gutters, or the add button travelling onto the sheet — measured on iOS 26.5. Kept here so the comparison stays reproducible.")
-                .font(.system(size: 13))
-                .foregroundStyle(.black.opacity(0.5))
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, 24)

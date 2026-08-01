@@ -180,7 +180,12 @@ struct RootView: View {
             .fill(Color(red: 0.89, green: 0.36, blue: 0.32))
             .frame(width: Layout.addButton, height: Layout.addButton)
             .contentShape(Circle())
-            .onTapGesture { nav.adding ? closeSheet() : openSheet() }
+            // Diagnostic for the dead period after launch: if this never prints
+            // during it, the touch isn't reaching SwiftUI at all.
+            .onTapGesture {
+                NSLog("PROTO addButton tap — adding=\(nav.adding) keyboard=\(keyboard.height)")
+                nav.adding ? closeSheet() : openSheet()
+            }
     }
 
     private func openSheet() {

@@ -123,10 +123,11 @@ struct RootView: View {
             // Cancel the hosting controller's keyboard translation so the header
             // stays genuinely fixed. Card compression is applied separately.
             .offset(y: -hostShift)
-            // Must never animate: the system translation is already animating,
-            // and an animated correction lags it, which shows up as a bounce
-            // when the keyboard dismisses.
-            .animation(nil, value: hostShift)
+            // The probe reports the shift's *final* value immediately, while the
+            // system translates over the keyboard's animation. Correcting
+            // instantly therefore snaps a full screen-shift ahead of it for one
+            // frame. Ride the same clock instead.
+            .animation(.easeOut(duration: keyboard.duration), value: hostShift)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea(.container, edges: .all)

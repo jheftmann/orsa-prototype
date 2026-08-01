@@ -10,6 +10,9 @@ import Observation
 @Observable
 final class Keyboard {
     var height: CGFloat = 0
+    /// The system's own animation duration, so anything tracking the keyboard
+    /// can move on the same clock instead of snapping ahead of it.
+    var duration: Double = 0.25
 
     @ObservationIgnored private var tokens: [NSObjectProtocol] = []
 
@@ -23,6 +26,10 @@ final class Keyboard {
         ) { [weak self] note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
             else { return }
+            if let d = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double,
+               d > 0 {
+                self?.duration = d
+            }
             self?.height = max(0, Screen.size.height - frame.origin.y)
         })
 

@@ -147,6 +147,7 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { nav.adding && system },
                                     set: { if !$0 { closeSheet() } })) {
             SystemAddSheet(placeholder: placeholder(isOpen),
+                           keyboardHeight: keyboard.height,
                            text: $nav.draft,
                            onDismiss: closeSheet)
         }

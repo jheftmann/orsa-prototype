@@ -31,6 +31,9 @@ struct SettingsView: View {
 /// system here.
 struct SystemAddSheet: View {
     let placeholder: String
+    /// The system extends the sheet background down behind the keyboard so no
+    /// gap can appear, so floating the card has to clear that full height.
+    let keyboardHeight: CGFloat
     @Binding var text: String
     var onDismiss: () -> Void
 
@@ -47,9 +50,15 @@ struct SystemAddSheet: View {
         }
         .padding(.horizontal, Layout.gutter)
         .padding(.top, 28)
+        // Deliberately NOT trying to float this above the keyboard. Measured on
+        // iOS 26.5: the system insets the sheet 8pt at the sides but keeps its
+        // own background behind any custom one, extending it under the keyboard.
+        // Shortening a custom background just reveals Apple's underneath — the
+        // gap stayed at ~0.5pt across three different approaches. An even gutter
+        // all round is only achievable with the custom sheet.
+        .presentationCornerRadius(Layout.cardCorner)
         .presentationDetents([.height(Layout.sheetHeight)])
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(Layout.cardCorner)
         // Keeps the page behind live and undimmed, matching the custom sheet.
         .presentationBackgroundInteraction(.enabled)
         .onAppear { focused = true }

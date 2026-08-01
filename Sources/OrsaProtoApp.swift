@@ -17,6 +17,10 @@ final class Nav {
     var showingSettings = false
     var adding = false
     var draft = ""
+
+    /// Which create-sheet implementation to use. Switchable in Settings so the
+    /// two can be compared without rebuilding.
+    var useSystemSheet = true
 }
 
 /// Owns the header so it is one persistent view across every screen — that's
@@ -40,7 +44,10 @@ struct RootView: View {
         let open = nav.open
         let isOpen = open != nil
         let settings = nav.showingSettings
-        let adding = nav.adding
+        let system = nav.useSystemSheet
+        // The system sheet presents above everything and needs no layout of our
+        // own, so only the custom path drives these.
+        let adding = nav.adding && !system
 
         // The sheet rides on top of the keyboard, and parks fully offscreen when closed.
         let sheetTop = adding
@@ -96,21 +103,24 @@ struct RootView: View {
                 .animation(Layout.push, value: settings)
                 .animation(Layout.slide, value: sliverSpacing)
 
-            SettingsView(width: size.width, screenH: size.height, headerBottom: headerBottom)
+            SettingsView(nav: nav, width: size.width,
+                         screenH: size.height, headerBottom: headerBottom)
                 .offset(x: settings ? 0 : size.width)
                 .allowsHitTesting(settings)
                 .animation(Layout.push, value: settings)
 
-            AddSheet(placeholder: isOpen ? "Add a segment" : "Add a trip",
-                     width: size.width,
-                     height: Layout.sheetHeight + keyboard.height,
-                     text: $nav.draft,
-                     isFocused: $typing,
-                     onDismiss: closeSheet)
-                .offset(y: sheetTop)
-                .allowsHitTesting(adding)
-                // Same spring as the cards — this is a layer moving within a view.
-                .animation(Layout.slide, value: sheetTop)
+            if !system {
+                AddSheet(placeholder: placeholder(isOpen),
+                         width: size.width,
+                         height: Layout.sheetHeight + keyboard.height,
+                         text: $nav.draft,
+                         isFocused: $typing,
+                         onDismiss: closeSheet)
+                    .offset(y: sheetTop)
+                    .allowsHitTesting(adding)
+                    // Same spring as the cards — a layer moving within a view.
+                    .animation(Layout.slide, value: sheetTop)
+            }
 
             addButton
                 .offset(x: size.width - Layout.gutter - Layout.addButton, y: buttonTop)
@@ -134,6 +144,16 @@ struct RootView: View {
         // Without this, SwiftUI shoves the whole root up when the keyboard opens.
         // The sheet is positioned from `Keyboard.height` instead.
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        .sheet(isPresented: Binding(get: { nav.adding && system },
+                                    set: { if !$0 { closeSheet() } })) {
+            SystemAddSheet(placeholder: placeholder(isOpen),
+                           text: $nav.draft,
+                           onDismiss: closeSheet)
+        }
+    }
+
+    private func placeholder(_ isOpen: Bool) -> String {
+        isOpen ? "Add a segment" : "Add a trip"
     }
 
     private func trips(headerBottom: CGFloat, isOpen: Bool) -> some View {
@@ -167,7 +187,8 @@ struct RootView: View {
 
     private func openSheet() {
         nav.adding = true
-        typing = true
+        // The system sheet focuses its own field on appear.
+        if !nav.useSystemSheet { typing = true }
     }
 
     private func closeSheet() {

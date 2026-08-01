@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Observation
 
 /// Screen metrics read from the key window, then cached.
 ///
@@ -37,4 +38,33 @@ enum Screen {
     static var top: CGFloat { metrics.top }
     static var bottom: CGFloat { metrics.bottom }
     static var size: CGSize { metrics.size }
+
+    static func invalidate() { cached = nil }
+}
+
+/// Until a key window exists, `Screen` can only report fallback insets
+/// (top 20, bottom 0) — and since those aren't observable, a view that renders
+/// first would keep the wrong layout indefinitely. With `bottom` wrong the add
+/// button sits low enough for the home-indicator gesture to swallow its taps.
+/// This forces a re-read and a re-render once the window is actually up.
+@Observable
+final class ScreenWatcher {
+    private(set) var generation = 0
+
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        for name in [UIWindow.didBecomeKeyNotification,
+                     UIApplication.didBecomeActiveNotification] {
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Screen.invalidate()
+                self?.generation += 1
+            })
+        }
+    }
+
+    deinit {
+        tokens.forEach(NotificationCenter.default.removeObserver)
+    }
 }

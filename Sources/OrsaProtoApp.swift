@@ -26,11 +26,6 @@ final class Nav {
     var showingSettings = false
     var adding = false
     var draft = ""
-
-    /// Custom is the decision — the system sheet can't do full-bleed, an
-    /// undimmed page, even gutters, or the add button travelling onto it. The
-    /// toggle stays in Settings so the comparison remains reproducible.
-    var useSystemSheet = false
 }
 
 /// Owns the header so it is one persistent view across every screen — that's
@@ -41,6 +36,7 @@ final class Nav {
 struct RootView: View {
     @State private var nav = Nav()
     @State private var keyboard = Keyboard()
+    @State private var screen = ScreenWatcher()
     @FocusState private var typing: Bool
 
     /// UIHostingController translates the whole root upward when the keyboard
@@ -49,15 +45,15 @@ struct RootView: View {
     @State private var hostShift: CGFloat = 0
 
     var body: some View {
+        // Re-renders once the key window exists so `Screen` stops reporting
+        // fallback insets.
+        let _ = screen.generation
         let size = Screen.size
         let headerBottom = Screen.top + Layout.headerBar
         let open = nav.open
         let isOpen = open != nil
         let settings = nav.showingSettings
-        let system = nav.useSystemSheet
-        // The system sheet presents above everything and needs no layout of our
-        // own, so only the custom path drives these.
-        let adding = nav.adding && !system
+        let adding = nav.adding
 
         // The sheet rides on top of the keyboard, and parks fully offscreen when closed.
         let sheetTop = adding
@@ -113,24 +109,22 @@ struct RootView: View {
                 .animation(Layout.push, value: settings)
                 .animation(Layout.slide, value: sliverSpacing)
 
-            SettingsView(nav: nav, width: size.width,
+            SettingsView(width: size.width,
                          screenH: size.height, headerBottom: headerBottom)
                 .offset(x: settings ? 0 : size.width)
                 .allowsHitTesting(settings)
                 .animation(Layout.push, value: settings)
 
-            if !system {
-                AddSheet(placeholder: placeholder(isOpen),
-                         width: size.width,
-                         height: Layout.sheetHeight + keyboard.height,
-                         text: $nav.draft,
-                         isFocused: $typing,
-                         onDismiss: closeSheet)
-                    .offset(y: sheetTop)
-                    .allowsHitTesting(adding)
-                    // Same spring as the cards — a layer moving within a view.
-                    .animation(Layout.slide, value: sheetTop)
-            }
+            AddSheet(placeholder: placeholder(isOpen),
+                     width: size.width,
+                     height: Layout.sheetHeight + keyboard.height,
+                     text: $nav.draft,
+                     isFocused: $typing,
+                     onDismiss: closeSheet)
+                .offset(y: sheetTop)
+                .allowsHitTesting(adding)
+                // Same spring as the cards — a layer moving within a view.
+                .animation(Layout.slide, value: sheetTop)
 
             addButton
                 .offset(x: size.width - Layout.gutter - Layout.addButton, y: buttonTop)
@@ -154,13 +148,6 @@ struct RootView: View {
         // Without this, SwiftUI shoves the whole root up when the keyboard opens.
         // The sheet is positioned from `Keyboard.height` instead.
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .sheet(isPresented: Binding(get: { nav.adding && system },
-                                    set: { if !$0 { closeSheet() } })) {
-            SystemAddSheet(placeholder: placeholder(isOpen),
-                           keyboardHeight: keyboard.height,
-                           text: $nav.draft,
-                           onDismiss: closeSheet)
-        }
     }
 
     private func placeholder(_ isOpen: Bool) -> String {
@@ -198,8 +185,7 @@ struct RootView: View {
 
     private func openSheet() {
         nav.adding = true
-        // The system sheet focuses its own field on appear.
-        if !nav.useSystemSheet { typing = true }
+        typing = true
     }
 
     private func closeSheet() {

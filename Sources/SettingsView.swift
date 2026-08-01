@@ -14,7 +14,7 @@ struct SettingsView: View {
             Toggle("Use system sheet", isOn: $nav.useSystemSheet)
                 .font(.system(size: 15))
 
-            Text("System: stock iOS sheet with a grabber and detents. Apple owns the keyboard handling. The add button just gets covered.\n\nCustom: the add button travels onto the sheet and becomes its close control.")
+            Text("Custom is what we're using. System sheets can't do full-bleed, an undimmed page, even gutters, or the add button travelling onto the sheet — measured on iOS 26.5. Kept here so the comparison stays reproducible.")
                 .font(.system(size: 13))
                 .foregroundStyle(.black.opacity(0.5))
         }

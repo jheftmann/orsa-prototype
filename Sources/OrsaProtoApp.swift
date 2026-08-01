@@ -18,9 +18,10 @@ final class Nav {
     var adding = false
     var draft = ""
 
-    /// Which create-sheet implementation to use. Switchable in Settings so the
-    /// two can be compared without rebuilding.
-    var useSystemSheet = true
+    /// Custom is the decision — the system sheet can't do full-bleed, an
+    /// undimmed page, even gutters, or the add button travelling onto it. The
+    /// toggle stays in Settings so the comparison remains reproducible.
+    var useSystemSheet = false
 }
 
 /// Owns the header so it is one persistent view across every screen — that's

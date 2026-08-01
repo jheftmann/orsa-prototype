@@ -81,14 +81,20 @@ struct RootView: View {
 
             // Content slides left as Settings pushes in over it.
             trips(headerBottom: headerBottom, isOpen: isOpen)
-                .offset(x: settings ? -size.width * 0.25 : 0)
+                // Slides fully out of the viewport. A partial parallax leaves the
+                // cards half-covered by Settings, which reads as them scaling
+                // rather than physically leaving.
+                .offset(x: settings ? -size.width : 0)
                 .animation(Layout.push, value: settings)
 
             detail(open: open, size: size, headerBottom: headerBottom,
                    isOpen: isOpen, spacing: sliverSpacing)
-                .offset(x: settings ? -size.width * 0.25 : 0)
+                // Slides fully out of the viewport. A partial parallax leaves the
+                // cards half-covered by Settings, which reads as them scaling
+                // rather than physically leaving.
+                .offset(x: settings ? -size.width : 0)
                 .animation(Layout.push, value: settings)
-                .animation(Layout.present, value: sliverSpacing)
+                .animation(Layout.slide, value: sliverSpacing)
 
             SettingsView(width: size.width, screenH: size.height, headerBottom: headerBottom)
                 .offset(x: settings ? 0 : size.width)
@@ -103,19 +109,24 @@ struct RootView: View {
                      onDismiss: closeSheet)
                 .offset(y: sheetTop)
                 .allowsHitTesting(adding)
-                .animation(Layout.present, value: sheetTop)
+                // Same spring as the cards — this is a layer moving within a view.
+                .animation(Layout.slide, value: sheetTop)
 
             addButton
                 .offset(x: size.width - Layout.gutter - Layout.addButton, y: buttonTop)
                 .opacity(settings ? 0 : 1)
                 .allowsHitTesting(!settings)
-                .animation(Layout.present, value: buttonTop)
+                .animation(Layout.slide, value: buttonTop)
                 .animation(Layout.push, value: settings)
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             // Cancel the hosting controller's keyboard translation so the header
-            // stays genuinely fixed. Content parallax is applied separately.
+            // stays genuinely fixed. Card compression is applied separately.
             .offset(y: -hostShift)
+            // Must never animate: the system translation is already animating,
+            // and an animated correction lags it, which shows up as a bounce
+            // when the keyboard dismisses.
+            .animation(nil, value: hostShift)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea(.container, edges: .all)

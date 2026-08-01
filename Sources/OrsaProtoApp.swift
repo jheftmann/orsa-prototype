@@ -4,7 +4,16 @@ import Observation
 @main
 struct OrsaProtoApp: App {
     var body: some Scene {
-        WindowGroup { RootView() }
+        WindowGroup {
+            RootView()
+                // Backgrounds here are hardcoded light (white cards, wireframe
+                // colours) while text defaulted to .primary, so in dark mode the
+                // labels turned white on a light card and vanished. There is no
+                // dark variant in the design yet, so declare light rather than
+                // hand-colour every label. Revisit when the design system gets a
+                // real dark mode.
+                .preferredColorScheme(.light)
+        }
     }
 }
 

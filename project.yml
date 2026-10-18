@@ -31,10 +31,20 @@ targets:
           - GreedNarrow-RegularItalic-TRIAL.otf
           - GreedNarrow-SemiBold-TRIAL.otf
           - GreedNarrow-SemiBoldItalic-TRIAL.otf
+          - GTMechanikSemi-Thin.otf
+          - GTMechanikSemi-Light.otf
+          - GTMechanikSemi-Regular.otf
+          - GTMechanikSemi-Medium.otf
+          - GTMechanikSemi-Bold.otf
+          - GTMechanikSemi-Heavy.otf
+          - GTMechanikSemi-Black.otf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: world.orsa.proto
         GENERATE_INFOPLIST_FILE: YES
+        # No app icon in the prototype; without this an asset catalog
+        # makes the build demand an AppIcon set.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

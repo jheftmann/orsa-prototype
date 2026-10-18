@@ -49,7 +49,7 @@ struct RootView: View {
         // fallback insets.
         let _ = screen.generation
         let size = Screen.size
-        let headerBottom = Screen.top + Layout.headerBar
+        let headerBottom = Screen.top + 56
         let open = nav.open
         let isOpen = open != nil
         let settings = nav.showingSettings
@@ -81,7 +81,7 @@ struct RootView: View {
             .allowsHitTesting(false)
 
             ZStack(alignment: .topLeading) {
-            Color.white
+            Palette.pageBG
 
             Header(safeTop: Screen.top,
                    trip: open,
@@ -155,7 +155,7 @@ struct RootView: View {
     }
 
     private func trips(headerBottom: CGFloat, isOpen: Bool) -> some View {
-        TripsList(headerBottom: headerBottom) { trip in changeView { nav.open = trip } }
+        HomeView(headerBottom: headerBottom) { trip in changeView { nav.open = trip } }
             .opacity(isOpen ? 0 : 1)
             .allowsHitTesting(!isOpen)
             .animation(Layout.present, value: isOpen)
@@ -176,8 +176,10 @@ struct RootView: View {
     }
 
     private var addButton: some View {
-        Circle()
-            .fill(Color(red: 0.89, green: 0.36, blue: 0.32))
+        ZStack {
+            Circle().fill(Palette.textDefault)
+            Image("icon-plus-fab").renderingMode(.template).foregroundStyle(.white)
+        }
             .frame(width: Layout.addButton, height: Layout.addButton)
             .contentShape(Circle())
             .onTapGesture { nav.adding ? closeSheet() : openSheet() }
@@ -202,6 +204,9 @@ struct RootView: View {
     }
 }
 
+/// `c/nav` — one persistent header across both screens. The title is a slot:
+/// "Orsa" on home, the trip name on detail, with the back link fading in above
+/// it. Content is bottom-anchored, matching the Figma component.
 struct Header: View {
     let safeTop: CGFloat
     let trip: Trip?
@@ -211,43 +216,85 @@ struct Header: View {
     var onAvatar: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: safeTop)
-            HStack(spacing: 8) {
-                if showingSettings {
-                    // Back arrow rather than a parent label: this is a change of
-                    // view, not a layer within one.
-                    Image(systemName: "arrow.left")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.black.opacity(0.45))
-                        .onTapGesture(perform: onExitSettings)
-                    Text("/").foregroundStyle(.black.opacity(0.25))
-                    Text("Settings & Account").fontWeight(.semibold)
-                } else {
-                    Text("All trips")
-                        .fontWeight(trip == nil ? .semibold : .regular)
-                        .foregroundStyle(trip == nil ? .black : .black.opacity(0.4))
-                        .onTapGesture { if trip != nil { onExitTrip() } }
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 0)
 
-                    if let trip {
-                        HStack(spacing: 8) {
-                            Text("/").foregroundStyle(.black.opacity(0.25))
-                            Text("\(trip.name) detail").fontWeight(.semibold)
-                        }
-                        .transition(.opacity)
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let label = backLabel {
+                        Text(label)
+                            .font(Typeface.display(14))
+                            .foregroundStyle(Palette.backLink)
+                            .onTapGesture { showingSettings ? onExitSettings() : onExitTrip() }
+                            .transition(.opacity)
                     }
+                    Text(title)
+                        .font(Typeface.display(28))
+                        .foregroundStyle(Palette.textDefault)
                 }
 
-                Spacer()
+                Spacer(minLength: 0)
 
-                Circle().fill(.brown.opacity(0.6)).frame(width: 20, height: 20)
-                    .contentShape(Circle())
-                    .onTapGesture(perform: onAvatar)
+                if trip == nil && !showingSettings {
+                    Image("avatar")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 32, height: 32)
+                        .clipShape(Circle())
+                        .contentShape(Circle())
+                        .onTapGesture(perform: onAvatar)
+                        .transition(.opacity)
+                } else if !showingSettings {
+                    Image("icon-settings")
+                        .renderingMode(.template)
+                        .foregroundStyle(Palette.iconStroke)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onAvatar)
+                        .padding(.bottom, 6)
+                        .transition(.opacity)
+                }
             }
-            .font(.system(size: 15))
-            .padding(.horizontal, Layout.gutter)
-            .frame(height: Layout.headerBar)
+            .padding(.horizontal, Layout.margin)
+            .padding(.bottom, 12)
         }
-        .background(Color.white)
+        .frame(height: safeTop + 56)
+        .background(Palette.pageBG)
+    }
+
+    private var title: String {
+        if showingSettings { return "Settings" }
+        return trip?.name ?? "Orsa"
+    }
+
+    private var backLabel: String? {
+        if showingSettings { return "\u{2190} Back" }
+        return trip == nil ? nil : "\u{2190} All trips"
+    }
+}
+
+/// `Frame 46` — location, span, and the calendar/share icons.
+struct TripMeta: View {
+    let trip: Trip
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(trip.place)
+                    .foregroundStyle(Palette.rowTitle)
+                Text(trip.span).foregroundStyle(Palette.rowTitle)
+                    + Text("   12 days").foregroundStyle(Palette.metaDim)
+            }
+            .font(Typeface.display(14))
+            .tracking(0.28)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 12) {
+                Image("icon-calendar").renderingMode(.template)
+                Image("icon-share").renderingMode(.template)
+            }
+            .foregroundStyle(Palette.iconStroke)
+        }
     }
 }

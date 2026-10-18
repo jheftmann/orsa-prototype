@@ -9,7 +9,8 @@ final class Stack {
     var scrollOffset: CGFloat = 0
 }
 
-/// The card stack only. The header is owned by RootView and sits behind these.
+/// The sheet stack only. The nav and the trip meta block are owned by RootView
+/// and sit behind these, so sheets scroll over them.
 struct TripDetailView: View {
     let trip: Trip
     let width: CGFloat
@@ -21,6 +22,9 @@ struct TripDetailView: View {
 
     @State private var stack = Stack()
 
+    /// Sheets start below the trip meta block, not at the header.
+    private var stackTop: CGFloat { headerBottom + 66 }
+
     var body: some View {
         let safeBottom = Screen.bottom
         let expanded = stack.expanded
@@ -29,15 +33,18 @@ struct TripDetailView: View {
         let inFront = Panel.allCases.filter { $0.rawValue > expanded.rawValue }
 
         ZStack(alignment: .top) {
-            // Drawn back to front. Every panel is a full-height solid card; what
-            // makes one look like a sliver is simply the card in front of it
-            // starting lower down.
+            // Fixed behind the sheets, so they scroll over it.
+            TripMeta(trip: trip)
+                .padding(.horizontal, Layout.margin)
+                .padding(.top, headerBottom + 14)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+
             // Listed explicitly rather than via ForEach: ForEach reused its
             // children and stopped re-invoking the builder, so the cards kept
             // stale positions when `expanded` changed.
-            card(.notifications, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
-            card(.map, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
-            card(.itinerary, expanded, behind, inFront, screenH, safeBottom, scrollOffset)
+            sheet(.notifications, expanded, behind, inFront, safeBottom, scrollOffset)
+            sheet(.map, expanded, behind, inFront, safeBottom, scrollOffset)
+            sheet(.itinerary, expanded, behind, inFront, safeBottom, scrollOffset)
         }
         // `.top` matters: without it the frame centres the stack vertically, and
         // since the cards' offsets don't contribute to layout height, the whole
@@ -45,23 +52,19 @@ struct TripDetailView: View {
         .frame(width: width, height: screenH, alignment: .top)
     }
 
-    private func card(_ panel: Panel,
-                      _ expanded: Panel,
-                      _ behind: [Panel],
-                      _ inFront: [Panel],
-                      _ screenH: CGFloat,
-                      _ safeBottom: CGFloat,
-                      _ scrollOffset: CGFloat) -> some View {
-        PanelCard(
+    private func sheet(_ panel: Panel,
+                       _ expanded: Panel,
+                       _ behind: [Panel],
+                       _ inFront: [Panel],
+                       _ safeBottom: CGFloat,
+                       _ scrollOffset: CGFloat) -> some View {
+        SheetCard(
             panel: panel,
             expanded: expanded,
-            top: top(for: panel,
-                     behind: behind,
-                     inFront: inFront,
-                     screenH: screenH,
-                     safeBottom: safeBottom,
-                     scrollOffset: scrollOffset),
+            top: top(for: panel, behind: behind, inFront: inFront,
+                     safeBottom: safeBottom, scrollOffset: scrollOffset),
             screenH: screenH,
+            width: width,
             onScroll: { stack.scrollOffset = $0 },
             onTap: {
                 stack.scrollOffset = 0
@@ -73,30 +76,30 @@ struct TripDetailView: View {
     private func top(for panel: Panel,
                      behind: [Panel],
                      inFront: [Panel],
-                     screenH: CGFloat,
                      safeBottom: CGFloat,
                      scrollOffset: CGFloat) -> CGFloat {
         if let i = behind.firstIndex(of: panel) {
-            // Slides up as the expanded card scrolls, then clamps under the header.
-            // The first one never moves — it's already at the header.
-            return max(headerBottom,
-                       headerBottom + CGFloat(i) * sliverSpacing - scrollOffset * Layout.sliverParallax)
+            // Slides up as the expanded sheet scrolls, then clamps under the
+            // header. The first one never moves — it's already at the top.
+            return max(stackTop,
+                       stackTop + CGFloat(i) * sliverSpacing - scrollOffset * Layout.sliverParallax)
         }
         if let j = inFront.firstIndex(of: panel) {
             // Docked to the bottom; never moves.
-            return screenH - safeBottom - CGFloat(inFront.count - j) * Layout.sliver
+            return screenH - safeBottom - CGFloat(inFront.count - j) * sliverSpacing
         }
-        return headerBottom + CGFloat(behind.count) * sliverSpacing
+        return stackTop + CGFloat(behind.count) * sliverSpacing
     }
 }
 
-/// One panel. Identical view structure whether expanded or collapsed — only `top`
-/// changes — so switching panels animates as a slide instead of a swap.
-private struct PanelCard: View {
+/// One sheet. Identical view structure whether expanded or collapsed — only
+/// `top` changes — so switching animates as a slide instead of a swap.
+private struct SheetCard: View {
     let panel: Panel
     let expanded: Panel
     let top: CGFloat
     let screenH: CGFloat
+    let width: CGFloat
     var onScroll: (CGFloat) -> Void
     var onTap: () -> Void
 
@@ -106,21 +109,17 @@ private struct PanelCard: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                Text(panel.title)
-                    .font(.system(size: 13))
-                    .padding(.top, 14)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: screenH + Layout.overscroll)
-            .background(panel.color, in: UnevenRoundedRectangle(
-                topLeadingRadius: Layout.cardCorner, topTrailingRadius: Layout.cardCorner))
+            body(for: panel)
+                .frame(width: width, alignment: .topLeading)
+                .frame(minHeight: screenH + Layout.overscroll, alignment: .top)
+                .background(panel.fill, in: UnevenRoundedRectangle(
+                    topLeadingRadius: Layout.sheetCorner,
+                    topTrailingRadius: Layout.sheetCorner))
         }
         .scrollPosition($position)
         .scrollDisabled(!isExpanded)
         .scrollIndicators(.hidden)
-        // The card body keeps drawing past its frame, so it stays a solid layer all
+        // The sheet keeps drawing past its frame, so it stays a solid layer all
         // the way down and can ride up over the header when scrolled.
         .scrollClipDisabled()
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, v in
@@ -135,5 +134,148 @@ private struct PanelCard: View {
             if !nowExpanded { position.scrollTo(edge: .top) }
         }
         .onTapGesture { if !isExpanded { onTap() } }
+    }
+
+    @ViewBuilder private func body(for panel: Panel) -> some View {
+        switch panel {
+        case .notifications: NotificationSheet()
+        case .map: MapSheet(width: width)
+        case .itinerary: ItinerarySheet()
+        }
+    }
+}
+
+/// Only the 36pt sliver is designed; the rest of the panel is empty.
+private struct NotificationSheet: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(Palette.planning).frame(width: 6, height: 6)
+            Text("Notifications")
+                .font(Typeface.meta(12))
+                .foregroundStyle(Palette.notifLabel)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 28)
+        .padding(.top, 14)
+    }
+}
+
+/// Static export for now — a live MapKit view goes here later, which is why
+/// it's isolated to this one view.
+private struct MapSheet: View {
+    let width: CGFloat
+
+    var body: some View {
+        Image("map")
+            .resizable()
+            .scaledToFill()
+            .frame(width: width, height: 652)
+            .clipped()
+            .frame(maxWidth: .infinity, alignment: .top)
+    }
+}
+
+private struct ItinerarySheet: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            FilterBar()
+            VStack(spacing: 2) {
+                ForEach(Mock.days) { day in
+                    DayHeader(day: day)
+                    ForEach(day.segments) { SegmentRow(segment: $0) }
+                }
+            }
+            .padding(.horizontal, Layout.margin)
+        }
+    }
+}
+
+private struct FilterBar: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(["Type", "Status", "Traveler"], id: \.self) { Pill(label: $0) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Layout.margin)
+        .padding(.vertical, 16)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Palette.divider).frame(height: 1)
+        }
+    }
+}
+
+private struct Pill: View {
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(Typeface.display(14))
+                .tracking(0.28)
+            Image("icon-chevron-down").renderingMode(.template)
+        }
+        .foregroundStyle(Palette.filterInk)
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// `c/date` — day number, weekday, and a right-aligned location.
+private struct DayHeader: View {
+    let day: Day
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(day.number).frame(width: 14, alignment: .center)
+            Text(day.date)
+            Spacer(minLength: 0)
+            Text(day.place)
+        }
+        .font(Typeface.display(12))
+        .foregroundStyle(Palette.textDefault)
+        .padding(.horizontal, 12)
+        .padding(.top, 24)
+        .padding(.bottom, 8)
+    }
+}
+
+/// `c/segments` — icon, title with optional code, optional subtitle, status dot.
+private struct SegmentRow: View {
+    let segment: Segment
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(segment.kind.icon)
+                .renderingMode(.template)
+                .foregroundStyle(segment.kind.ink)
+                .frame(width: 18, height: 16)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(segment.title)
+                        .font(Typeface.display(20))
+                        .foregroundStyle(segment.titleInk)
+                    if let code = segment.code {
+                        Text(code)
+                            .font(Typeface.code(12))
+                            .foregroundStyle(Palette.code)
+                    }
+                }
+                if let subtitle = segment.subtitle {
+                    Text(subtitle)
+                        .font(Typeface.meta(12))
+                        .foregroundStyle(segment.kind == .stay ? Palette.rowSubHotel
+                                                               : Palette.textMuted)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            Circle().fill(segment.dot).frame(width: 6, height: 6)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.tileRadius))
     }
 }

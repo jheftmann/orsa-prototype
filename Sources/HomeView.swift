@@ -1,0 +1,161 @@
+import SwiftUI
+
+/// Home. The nav lives in RootView so it persists across screens; this is
+/// everything below it.
+struct HomeView: View {
+    let headerBottom: CGFloat
+    var onOpen: (Trip) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "Unassigned bookings")
+                .padding(.horizontal, Layout.margin)
+
+            bookingStrip
+                .padding(.top, 11)
+
+            SectionHeader(title: "Upcoming trips")
+                .padding(.horizontal, Layout.margin)
+                .padding(.top, 27)
+
+            VStack(spacing: 5) {
+                ForEach(Mock.trips) { trip in
+                    TripCard(trip: trip)
+                        .contentShape(Rectangle())
+                        .onTapGesture { onOpen(trip) }
+                }
+            }
+            .padding(.horizontal, Layout.margin)
+            .padding(.top, 12)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.top, headerBottom + 14)
+    }
+
+    /// Genuinely scrolls — whether this row reads well under a thumb is one of
+    /// the things the prototype is meant to answer.
+    private var bookingStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(Mock.bookings) { BookingCard(booking: $0) }
+            }
+            .padding(.horizontal, Layout.margin)
+        }
+        .scrollClipDisabled()
+    }
+}
+
+private struct SectionHeader: View {
+    let title: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(Typeface.display(18))
+                .foregroundStyle(Palette.textDefault)
+            Spacer()
+            Text("All →")
+                .font(Typeface.display(16))
+                .foregroundStyle(Palette.textMuted)
+        }
+    }
+}
+
+/// `atom / timeline segment` — 182x110, radius 12.
+private struct BookingCard: View {
+    let booking: Booking
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(booking.icon)
+                    .renderingMode(.template)
+                    .foregroundStyle(booking.labelInk)
+                    .frame(height: booking.kind == .flight ? 14.6 : 12)
+                Text(booking.label)
+                    .font(Typeface.meta(10))
+                    .foregroundStyle(booking.labelInk)
+            }
+
+            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(booking.meta, id: \.self) { line in
+                    Text(line)
+                        .font(Typeface.meta(10))
+                        .foregroundStyle(booking.metaInk)
+                }
+            }
+            .padding(.bottom, 8)
+
+            Text(booking.title)
+                .font(Typeface.display(18))
+                .foregroundStyle(booking.ink)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 158, alignment: .leading)
+        }
+        .padding(12)
+        .frame(width: 182, height: 110, alignment: .topLeading)
+        .background(cardBackground)
+        .overlay(alignment: .topTrailing) { plusButton.padding(12) }
+    }
+
+    @ViewBuilder private var cardBackground: some View {
+        if let fill = booking.fill {
+            RoundedRectangle(cornerRadius: Layout.tileRadius).fill(fill)
+        } else {
+            RoundedRectangle(cornerRadius: Layout.tileRadius)
+                .strokeBorder(Palette.ghostBorder, lineWidth: 1)
+        }
+    }
+
+    /// 36pt circle, 1pt stroke, 12pt plus. Inert for now — "assign to a trip"
+    /// isn't designed yet.
+    private var plusButton: some View {
+        ZStack {
+            Circle().strokeBorder(booking.ghost ? Palette.ghostPlus : Palette.textSubtle,
+                                  lineWidth: 1)
+            Image("icon-plus-small")
+                .renderingMode(.template)
+                .foregroundStyle(booking.ghost ? Palette.ghostPlusInk : Palette.textSubtle)
+        }
+        .frame(width: 36, height: 36)
+    }
+}
+
+/// `atom / trip card` — 372x160, radius 18. One weight throughout; only the
+/// run colours change (spec F2).
+private struct TripCard: View {
+    let trip: Trip
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(trip.dates)
+                .font(Typeface.display(14))
+                .tracking(0.28)
+                .foregroundStyle(Palette.textMuted)
+
+            Spacer(minLength: 0)
+
+            sentence
+                .font(Typeface.display(28))
+                .lineSpacing(2.24)          // 28pt at 108%
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 320, alignment: .leading)
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: 160)
+        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
+        .shadow(color: .black.opacity(0.10), radius: 6, y: 1)
+    }
+
+    private var sentence: Text {
+        Text(trip.lead + " ").foregroundColor(Palette.textMuted)
+        + Text(trip.name).foregroundColor(Palette.textSubtle)
+        + Text(" " + trip.tail + " ").foregroundColor(Palette.textMuted)
+        + Text(trip.days).foregroundColor(trip.soonness.color)
+    }
+}

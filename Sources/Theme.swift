@@ -64,11 +64,10 @@ enum Typeface {
         .custom(meta, fixedSize: size)
     }
 
-    /// GT Standard Mono isn't in _assets/fonts (spec F9), so flight codes fall
-    /// back to the system monospace until it is.
-    static func code(_ size: CGFloat) -> Font {
-        .system(size: size, weight: .medium, design: .monospaced)
-    }
+    /// Flight codes and anything else the design sets in a mono face use
+    /// GT Mechanik Semi, not a system monospace (spec F9 resolved: Jacob
+    /// confirmed all monospace is Mechanik Semi).
+    static func code(_ size: CGFloat) -> Font { meta(size) }
 }
 
 extension Layout {

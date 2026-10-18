@@ -283,6 +283,6 @@ Hidden / unused: third meta icon `793:37896`, `./nav` leading `Icon` `793:37899`
 - **F11 Notification sheet "okay" state**: only the 36pt sliver is designed. Label text `#96ba3c` on `#bee695` is low contrast. Dot red `#ff6969` is `state=planning`, which semantically contradicts an "okay" sheet.
 - **F12 Segment/status mapping.** Dots red=planning, green=confirmed; the token list only has `status/confirmed #34d399`. Red `#ff6969` has no token.
 - **F13 No safe-area handling in the design.** Nav content bottom is fixed at y=106 (home content starts y=136). On real devices use ~62pt top inset (iPhone 16 Pro) and match these values from the screen top.
-- **F14 Shadow.** Only the home trip cards have a shadow (black 10%, blur 8, no offset). Segment cards, rows, sheets, FAB have none, and the generated React code omitted the shadow, so re-check visually if it looks too flat/too heavy.
+- **F14 Shadow. RESOLVED \u2014 there are no shadows.** The extraction read a black 10% / blur 8 shadow on the home trip cards, but Jacob (the designer) confirmed the designs carry no shadows at all, so none are rendered. Treat the Figma value as a stray.
 - **F15 Map sheet** is a raster fill, not a live map; the map content area (`content` slot) is empty.
 - **F16 Dynamic sizes.** Several text nodes have fixed widths measured on the placeholder (e.g. title boxes); build with wrapping/intrinsic sizing, using the 158 / 320 / 306 max widths above.

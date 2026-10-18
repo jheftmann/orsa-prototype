@@ -35,9 +35,7 @@ struct TripDetailView: View {
         ZStack(alignment: .top) {
             // Fixed behind the sheets, so they scroll over it.
             TripMeta(trip: trip)
-                .padding(.horizontal, Layout.margin)
-                .padding(.top, headerBottom + 14)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             // Listed explicitly rather than via ForEach: ForEach reused its
             // children and stopped re-invoking the builder, so the cards kept

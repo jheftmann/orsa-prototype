@@ -7,30 +7,33 @@ struct HomeView: View {
     var onOpen: (Trip) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+
+            // Section headers and their "All →" links are baseline-aligned.
+            // The design draws the second pair 3pt apart (spec F6); treated as
+            // a slip and aligned here.
             SectionHeader(title: "Unassigned bookings")
                 .padding(.horizontal, Layout.margin)
+                .offset(y: DesignY.capTop(136, 18))
 
             bookingStrip
-                .padding(.top, 11)
+                .offset(y: DesignY.fromTop(160))
 
             SectionHeader(title: "Upcoming trips")
                 .padding(.horizontal, Layout.margin)
-                .padding(.top, 27)
+                .offset(y: DesignY.capTop(310, 18))
 
-            VStack(spacing: 5) {
-                ForEach(Mock.trips) { trip in
-                    TripCard(trip: trip)
-                        .contentShape(Rectangle())
-                        .onTapGesture { onOpen(trip) }
-                }
-            }
-            .padding(.horizontal, Layout.margin)
-            .padding(.top, 12)
+            TripCard(trip: Mock.trips[0])
+                .padding(.horizontal, Layout.margin)
+                .offset(y: DesignY.fromTop(335))
+                .onTapGesture { onOpen(Mock.trips[0]) }
 
-            Spacer(minLength: 0)
+            TripCard(trip: Mock.trips[1])
+                .padding(.horizontal, Layout.margin)
+                .offset(y: DesignY.fromTop(500))
+                .onTapGesture { onOpen(Mock.trips[1]) }
         }
-        .padding(.top, headerBottom + 14)
     }
 
     /// Genuinely scrolls — whether this row reads well under a thumb is one of
@@ -43,6 +46,7 @@ struct HomeView: View {
             .padding(.horizontal, Layout.margin)
         }
         .scrollClipDisabled()
+        .frame(height: 110)
     }
 }
 
@@ -54,7 +58,7 @@ private struct SectionHeader: View {
             Text(title)
                 .font(Typeface.display(18))
                 .foregroundStyle(Palette.textDefault)
-            Spacer()
+            Spacer(minLength: 0)
             Text("All →")
                 .font(Typeface.display(16))
                 .foregroundStyle(Palette.textMuted)
@@ -149,7 +153,6 @@ private struct TripCard: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: 160)
         .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.cardRadius))
-        .shadow(color: .black.opacity(0.10), radius: 6, y: 1)
     }
 
     private var sentence: Text {

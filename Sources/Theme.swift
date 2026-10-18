@@ -79,3 +79,30 @@ extension Layout {
     static let navHeight: CGFloat = 118  // c/nav, content bottom-anchored
     static let fabInset: CGFloat = 24
 }
+
+extension Typeface {
+    /// Figma trims every text box to cap height (spec §0.1), so a node's `y` is
+    /// the top of the capitals, not the top of the text frame. SwiftUI lays out
+    /// by frame, so shift by the gap between ascent and cap height.
+    ///   Greed Narrow Bold:      ascent .898, cap .698  -> .200 em
+    ///   GT Mechanik Semi Medium: ascent 1.028, cap .705 -> .323 em
+    static func capInset(_ size: CGFloat, meta: Bool = false) -> CGFloat {
+        (meta ? 0.323 : 0.200) * size
+    }
+}
+
+/// Design y-positions, measured from the top of the screen in the Figma
+/// artboard, which assumes a 62pt top safe area. Expressed as offsets from the
+/// real safe-area top so they survive a different device.
+enum DesignY {
+    static let safeTopInDesign: CGFloat = 62
+
+    static func fromTop(_ pageY: CGFloat) -> CGFloat {
+        Screen.top + (pageY - safeTopInDesign)
+    }
+
+    /// Cap-top of a text node at `pageY`, converted to a SwiftUI frame offset.
+    static func capTop(_ pageY: CGFloat, _ size: CGFloat, meta: Bool = false) -> CGFloat {
+        fromTop(pageY) - Typeface.capInset(size, meta: meta)
+    }
+}

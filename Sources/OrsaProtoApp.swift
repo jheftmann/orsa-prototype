@@ -206,7 +206,8 @@ struct RootView: View {
 
 /// `c/nav` — one persistent header across both screens. The title is a slot:
 /// "Orsa" on home, the trip name on detail, with the back link fading in above
-/// it. Content is bottom-anchored, matching the Figma component.
+/// it. Positioned by the design's cap-tops rather than by stack spacing, since
+/// Figma trims text boxes to cap height.
 struct Header: View {
     let safeTop: CGFloat
     let trip: Trip?
@@ -216,50 +217,53 @@ struct Header: View {
     var onAvatar: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
+        ZStack(alignment: .topLeading) {
+            Color.clear
 
-            HStack(alignment: .bottom, spacing: 8) {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let label = backLabel {
-                        Text(label)
-                            .font(Typeface.display(14))
-                            .foregroundStyle(Palette.backLink)
-                            .onTapGesture { showingSettings ? onExitSettings() : onExitTrip() }
-                            .transition(.opacity)
-                    }
-                    Text(title)
-                        .font(Typeface.display(28))
-                        .foregroundStyle(Palette.textDefault)
-                }
-
-                Spacer(minLength: 0)
-
-                if trip == nil && !showingSettings {
-                    Image("avatar")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 32, height: 32)
-                        .clipShape(Circle())
-                        .contentShape(Circle())
-                        .onTapGesture(perform: onAvatar)
-                        .transition(.opacity)
-                } else if !showingSettings {
-                    Image("icon-settings")
-                        .renderingMode(.template)
-                        .foregroundStyle(Palette.iconStroke)
-                        .frame(width: 16, height: 16)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: onAvatar)
-                        .padding(.bottom, 6)
-                        .transition(.opacity)
-                }
+            if let label = backLabel {
+                Text(label)
+                    .font(Typeface.display(14))
+                    .foregroundStyle(Palette.backLink)
+                    .offset(y: DesignY.capTop(64, 14))
+                    .onTapGesture { showingSettings ? onExitSettings() : onExitTrip() }
+                    .transition(.opacity)
             }
-            .padding(.horizontal, Layout.margin)
-            .padding(.bottom, 12)
+
+            Text(title)
+                .font(Typeface.display(28))
+                .foregroundStyle(Palette.textDefault)
+                // Home's wordmark sits 6pt higher than the detail title, which
+                // has the back link above it.
+                .offset(y: DesignY.capTop(trip == nil && !showingSettings ? 80 : 86, 28))
+
+            trailing
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(height: safeTop + 56)
+        .padding(.horizontal, Layout.margin)
+        .frame(height: DesignY.fromTop(118))
         .background(Palette.pageBG)
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if trip == nil && !showingSettings {
+            Image("avatar")
+                .resizable().scaledToFill()
+                .frame(width: 32, height: 32)
+                .clipShape(Circle())
+                .contentShape(Circle())
+                .offset(y: DesignY.fromTop(74))          // avatar box 74..106
+                .onTapGesture(perform: onAvatar)
+                .transition(.opacity)
+        } else if !showingSettings {
+            Image("icon-settings")
+                .renderingMode(.template)
+                .foregroundStyle(Palette.iconStroke)
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle())
+                .offset(y: DesignY.fromTop(77))          // gear box 77..93
+                .onTapGesture(perform: onAvatar)
+                .transition(.opacity)
+        }
     }
 
     private var title: String {
@@ -278,23 +282,27 @@ struct TripMeta: View {
     let trip: Trip
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(trip.place)
-                    .foregroundStyle(Palette.rowTitle)
-                Text(trip.span).foregroundStyle(Palette.rowTitle)
-                    + Text("   12 days").foregroundStyle(Palette.metaDim)
-            }
-            .font(Typeface.display(14))
-            .tracking(0.28)
+        ZStack(alignment: .topLeading) {
+            Color.clear
 
-            Spacer(minLength: 0)
+            Text(trip.place)
+                .foregroundStyle(Palette.rowTitle)
+                .offset(y: DesignY.capTop(120, 14))
+
+            (Text(trip.span).foregroundStyle(Palette.rowTitle)
+             + Text("   12 days").foregroundStyle(Palette.metaDim))
+                .offset(y: DesignY.capTop(138, 14))
 
             HStack(spacing: 12) {
                 Image("icon-calendar").renderingMode(.template)
                 Image("icon-share").renderingMode(.template)
             }
             .foregroundStyle(Palette.iconStroke)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .offset(y: DesignY.fromTop(126))             // icon row 126..142
         }
+        .font(Typeface.display(14))
+        .tracking(0.28)
+        .padding(.horizontal, Layout.margin)
     }
 }

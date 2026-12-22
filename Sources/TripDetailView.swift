@@ -239,30 +239,38 @@ private struct DayHeader: View {
 }
 
 /// `c/segments` — icon, title with optional code, optional subtitle, status dot.
+///
+/// Height is pinned rather than derived from the content. The design's text
+/// boxes are trimmed to cap height, so letting the text frames drive the row
+/// rendered it at 69pt on device against a spec of 54. See `CapText`.
 private struct SegmentRow: View {
     let segment: Segment
 
+    /// 12 padding + text block + 12. With a subtitle the block is 14 (title
+    /// cap) + 8 + 8 (subtitle cap) = 30, giving 54. Without one the icon's
+    /// 16pt sets the floor instead of the 14pt title, giving 40.
+    private var height: CGFloat { segment.subtitle == nil ? 40 : 54 }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             Image(segment.kind.icon)
                 .renderingMode(.template)
                 .foregroundStyle(segment.kind.ink)
                 .frame(width: 18, height: 16)
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(segment.title)
-                        .font(Typeface.display(20))
+                // A cap box's bottom edge is the baseline, so aligning bottoms
+                // is what sits the flight code on the title's baseline.
+                HStack(alignment: .bottom, spacing: 8) {
+                    CapText(segment.title, .display, 20)
                         .foregroundStyle(segment.titleInk)
                     if let code = segment.code {
-                        Text(code)
-                            .font(Typeface.code(12))
+                        CapText(code, .meta, 12)
                             .foregroundStyle(Palette.code)
                     }
                 }
                 if let subtitle = segment.subtitle {
-                    Text(subtitle)
-                        .font(Typeface.meta(12))
+                    CapText(subtitle, .meta, 12)
                         .foregroundStyle(segment.kind == .stay ? Palette.rowSubHotel
                                                                : Palette.textMuted)
                 }
@@ -271,9 +279,11 @@ private struct SegmentRow: View {
             Spacer(minLength: 0)
 
             Circle().fill(segment.dot).frame(width: 6, height: 6)
+                .frame(maxHeight: .infinity, alignment: .center)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: height, alignment: .top)
         .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.tileRadius))
     }
 }

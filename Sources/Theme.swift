@@ -105,3 +105,48 @@ enum DesignY {
         fromTop(pageY) - Typeface.capInset(size, meta: meta)
     }
 }
+
+extension Typeface {
+    /// Cap height as a fraction of the point size, read from the fonts' OS/2
+    /// tables (`capHeight` / `unitsPerEm`).
+    static func capHeight(_ size: CGFloat, meta: Bool = false) -> CGFloat {
+        (meta ? 0.705 : 0.698) * size
+    }
+}
+
+/// Text trimmed to its cap box, the way Figma measures a text node.
+///
+/// SwiftUI lays `Text` out by its full line box — 1.088 em for Greed Narrow
+/// Bold, 1.324 em for GT Mechanik Semi — while every box in the design is
+/// trimmed to cap height (.698 and .705 em). Stacking raw `Text` therefore
+/// lays out much taller than drawn: the segment rows measured 69pt on device
+/// against a spec of 54. `DesignY.capTop` already solves this for absolutely
+/// positioned nodes; this is the same correction for text inside a stack.
+///
+/// The frame is the cap box, so spacing between these reads as the design's
+/// gaps. Ascenders and descenders still draw — they just stop pushing layout.
+struct CapText: View {
+    enum Face { case display, meta }
+
+    let string: String
+    let face: Face
+    let size: CGFloat
+
+    init(_ string: String, _ face: Face, _ size: CGFloat) {
+        self.string = string
+        self.face = face
+        self.size = size
+    }
+
+    private var isMeta: Bool { face == .meta }
+
+    var body: some View {
+        Text(string)
+            .font(isMeta ? Typeface.meta(size) : Typeface.display(size))
+            .fixedSize(horizontal: false, vertical: true)
+            // Layout keeps the text's natural size; this only shifts the
+            // glyphs, so the cap-top lands on the frame's top edge.
+            .offset(y: -Typeface.capInset(size, meta: isMeta))
+            .frame(height: Typeface.capHeight(size, meta: isMeta), alignment: .top)
+    }
+}

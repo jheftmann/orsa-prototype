@@ -319,5 +319,14 @@ The font sizes themselves are right: Greed at 20pt gives a 13.96pt cap box
 the fix is to pin the row to 54/40 and lay the text out by cap box rather than
 to change type sizes.
 
-**Not yet fixed** — changing seven rows' geometry is not worth doing blind, and
-the prototype could not be built when this was measured (Xcode not set up).
+**Fixed 2026-12-22** by `CapText` (Theme.swift), which clamps a `Text` to its
+cap box so stack spacing reads as the design's gaps, and by pinning
+`SegmentRow` to 54/40. Verified on an iPhone 17 Pro simulator from the
+accessibility tree, not by eye:
+
+- Row pitch between with-subtitle rows: 100.4pt in tap space = **56pt** = card
+  54 + gap 2.
+- The 40pt row checks out against the next day header, which lands at 547.5pt
+  measured and 547.5pt predicted.
+- Cap-box bottoms are baselines, so bottom-aligning the title and flight code
+  baseline-aligns them: both resolve to 395.5pt.

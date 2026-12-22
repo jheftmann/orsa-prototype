@@ -286,3 +286,38 @@ Hidden / unused: third meta icon `793:37896`, `./nav` leading `Icon` `793:37899`
 - **F14 Shadow. RESOLVED \u2014 there are no shadows.** The extraction read a black 10% / blur 8 shadow on the home trip cards, but Jacob (the designer) confirmed the designs carry no shadows at all, so none are rendered. Treat the Figma value as a stray.
 - **F15 Map sheet** is a raster fill, not a live map; the map content area (`content` slot) is empty.
 - **F16 Dynamic sizes.** Several text nodes have fixed widths measured on the placeholder (e.g. title boxes); build with wrapping/intrinsic sizing, using the 158 / 320 / 306 max widths above.
+
+## Measured font metrics, and the row-height gap they cause
+
+Read from the OTFs in `Resources/Fonts` on 2026-12-22 (head/hhea/OS-2 tables,
+upem 1000 for both):
+
+| | cap height | ascent | descent | line box |
+|---|---|---|---|---|
+| Greed Narrow Bold TRIAL | .698 em | .898 | -.190 | **1.088 em** |
+| GT Mechanik Semi Medium | .705 em | 1.028 | -.296 | **1.324 em** |
+
+Figma trims every text box to cap height, but SwiftUI lays `Text` out by its
+full line box. The spec's boxes are cap boxes, so any stack of `Text` views
+lays out taller than drawn — by `(1.088 - .698) = .390 em` per Greed line and
+`(1.324 - .705) = .619 em` per Mechanik line.
+
+`DesignY.capTop` already corrects for this where a node is absolutely
+positioned. It is **not** applied inside `SegmentRow`, which stacks its text
+and lets the frames drive the row height:
+
+| | spec | rendered | over |
+|---|---|---|---|
+| Row with subtitle | 54 | 12 + (1.088x20) + 8 + (1.324x12) + 12 = **69.7** | +15.7 |
+| Row without subtitle | 40 | 12 + (1.088x20) + 12 = **45.8** | +5.8 |
+
+Across the seven mock rows that is ~109pt of extra height on an 872pt artboard,
+so the itinerary runs past where the design ends.
+
+The font sizes themselves are right: Greed at 20pt gives a 13.96pt cap box
+(spec 14), Mechanik at 12pt gives 8.46 (spec 8). Only the frames are wrong, so
+the fix is to pin the row to 54/40 and lay the text out by cap box rather than
+to change type sizes.
+
+**Not yet fixed** — changing seven rows' geometry is not worth doing blind, and
+the prototype could not be built when this was measured (Xcode not set up).

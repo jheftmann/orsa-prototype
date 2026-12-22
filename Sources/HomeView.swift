@@ -5,6 +5,7 @@ import SwiftUI
 struct HomeView: View {
     let headerBottom: CGFloat
     var onOpen: (Trip) -> Void
+    var onArchive: () -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -33,7 +34,28 @@ struct HomeView: View {
                 .padding(.horizontal, Layout.margin)
                 .offset(y: DesignY.fromTop(500))
                 .onTapGesture { onOpen(Mock.trips[1]) }
+
+            // The archive row — the second way into a trip, and the reason the
+            // breadcrumb has to render a path rather than a fixed parent.
+            archiveRow
+                .padding(.horizontal, Layout.margin)
+                .offset(y: DesignY.fromTop(675))
+                .onTapGesture(perform: onArchive)
         }
+    }
+
+    private var archiveRow: some View {
+        HStack {
+            Text("Past trips")
+                .font(Typeface.display(18))
+                .foregroundStyle(Palette.textDefault)
+            Spacer(minLength: 0)
+            Text("All →")
+                .font(Typeface.display(16))
+                .foregroundStyle(Palette.textMuted)
+        }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 
     /// Genuinely scrolls — whether this row reads well under a thumb is one of

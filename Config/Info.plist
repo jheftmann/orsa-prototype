@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>GreedNarrow-Bold-TRIAL.otf</string>
+		<string>GreedNarrow-BoldItalic-TRIAL.otf</string>
+		<string>GreedNarrow-Heavy-TRIAL.otf</string>
+		<string>GreedNarrow-HeavyItalic-TRIAL.otf</string>
+		<string>GreedNarrow-Light-TRIAL.otf</string>
+		<string>GreedNarrow-LightItalic-TRIAL.otf</string>
+		<string>GreedNarrow-Medium-TRIAL.otf</string>
+		<string>GreedNarrow-MediumItalic-TRIAL.otf</string>
+		<string>GreedNarrow-Regular-TRIAL.otf</string>
+		<string>GreedNarrow-RegularItalic-TRIAL.otf</string>
+		<string>GreedNarrow-SemiBold-TRIAL.otf</string>
+		<string>GreedNarrow-SemiBoldItalic-TRIAL.otf</string>
+		<string>GTMechanikSemi-Thin.otf</string>
+		<string>GTMechanikSemi-Light.otf</string>
+		<string>GTMechanikSemi-Regular.otf</string>
+		<string>GTMechanikSemi-Medium.otf</string>
+		<string>GTMechanikSemi-Bold.otf</string>
+		<string>GTMechanikSemi-Heavy.otf</string>
+		<string>GTMechanikSemi-Black.otf</string>
+	</array>
+</dict>
+</plist>

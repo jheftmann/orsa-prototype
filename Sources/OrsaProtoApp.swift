@@ -17,17 +17,6 @@ struct OrsaProtoApp: App {
     }
 }
 
-/// Navigation state lives in a reference type. Writing to `@State` from an
-/// escaping closure held by a child view proved unreliable here — the write
-/// landed but never invalidated the view.
-@Observable
-final class Nav {
-    var open: Trip?
-    var showingSettings = false
-    var adding = false
-    var draft = ""
-}
-
 /// Owns the header so it is one persistent view across every screen — that's
 /// what keeps "All trips" stationary while the rest of the breadcrumb fades in.
 /// It also sits on the background layer, behind the cards, so cards can scroll
@@ -50,9 +39,11 @@ struct RootView: View {
         let _ = screen.generation
         let size = Screen.size
         let headerBottom = Screen.top + 56
-        let open = nav.open
+        let open = nav.openTrip
         let isOpen = open != nil
-        let settings = nav.showingSettings
+        // Any page that arrives from the right. The home/trip pair keeps its
+        // own vertical movement; these slide the whole pair out of the way.
+        let pushed = nav.current.isPushed
         let adding = nav.adding
 
         // The sheet rides on top of the keyboard, and parks fully offscreen when closed.
@@ -84,36 +75,53 @@ struct RootView: View {
             Palette.pageBG
 
             Header(safeTop: Screen.top,
-                   trip: open,
-                   showingSettings: settings,
-                   onExitTrip: { changeView { nav.open = nil } },
-                   onExitSettings: { changeView { nav.showingSettings = false } },
-                   onAvatar: { changeView { nav.showingSettings = true } })
-                .animation(Layout.push, value: settings)
+                   path: nav.path,
+                   onCrumb: { i in changeView { nav.pop(toCrumb: i) } },
+                   onAvatar: { changeView { nav.go(to: .settings) } })
+                .animation(Layout.push, value: pushed)
                 .animation(Layout.present, value: isOpen)
 
             // Content slides left as Settings pushes in over it.
-            trips(headerBottom: headerBottom, isOpen: isOpen)
+            home(headerBottom: headerBottom, isOpen: isOpen)
                 // Slides fully out of the viewport. A partial parallax leaves the
-                // cards half-covered by Settings, which reads as them scaling
-                // rather than physically leaving.
-                .offset(x: settings ? -size.width : 0)
-                .animation(Layout.push, value: settings)
+                // cards half-covered by the pushed page, which reads as them
+                // scaling rather than physically leaving.
+                .offset(x: pushed ? -size.width : 0)
+                .animation(Layout.push, value: pushed)
 
             detail(open: open, size: size, headerBottom: headerBottom,
                    isOpen: isOpen, spacing: sliverSpacing)
                 // Slides fully out of the viewport. A partial parallax leaves the
                 // cards half-covered by Settings, which reads as them scaling
                 // rather than physically leaving.
-                .offset(x: settings ? -size.width : 0)
-                .animation(Layout.push, value: settings)
+                .offset(x: pushed ? -size.width : 0)
+                .animation(Layout.push, value: pushed)
                 .animation(Layout.slide, value: sliverSpacing)
 
-            SettingsView(width: size.width,
-                         screenH: size.height, headerBottom: headerBottom)
-                .offset(x: settings ? 0 : size.width)
-                .allowsHitTesting(settings)
-                .animation(Layout.push, value: settings)
+            // Mounted explicitly rather than switched inside one slot. A
+            // `switch` in a @ViewBuilder helper let SwiftUI reuse the child
+            // and stop re-invoking the builder: the page's offset animated
+            // with current state while its *content* stayed stale, so Trips
+            // slid in showing Settings. Same failure as the sheet stack in
+            // TripDetailView, same fix — park each one off-screen instead.
+            TripsView(width: size.width, screenH: size.height,
+                      headerBottom: headerBottom,
+                      onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } })
+                .offset(x: nav.current == .trips ? 0 : size.width)
+                .allowsHitTesting(nav.current == .trips)
+                .animation(Layout.push, value: nav.current)
+
+            BookingsView(width: size.width, screenH: size.height,
+                         headerBottom: headerBottom)
+                .offset(x: nav.current == .bookings ? 0 : size.width)
+                .allowsHitTesting(nav.current == .bookings)
+                .animation(Layout.push, value: nav.current)
+
+            SettingsView(width: size.width, screenH: size.height,
+                         headerBottom: headerBottom)
+                .offset(x: nav.current == .settings ? 0 : size.width)
+                .allowsHitTesting(nav.current == .settings)
+                .animation(Layout.push, value: nav.current)
 
             AddSheet(placeholder: placeholder(isOpen),
                      width: size.width,
@@ -128,10 +136,10 @@ struct RootView: View {
 
             addButton
                 .offset(x: size.width - Layout.gutter - Layout.addButton, y: buttonTop)
-                .opacity(settings ? 0 : 1)
-                .allowsHitTesting(!settings)
+                .opacity(pushed ? 0 : 1)
+                .allowsHitTesting(!pushed)
                 .animation(Layout.slide, value: buttonTop)
-                .animation(Layout.push, value: settings)
+                .animation(Layout.push, value: pushed)
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             // Cancel the hosting controller's keyboard translation so the header
@@ -154,8 +162,10 @@ struct RootView: View {
         isOpen ? "Add a segment" : "Add a trip"
     }
 
-    private func trips(headerBottom: CGFloat, isOpen: Bool) -> some View {
-        HomeView(headerBottom: headerBottom) { trip in changeView { nav.open = trip } }
+    private func home(headerBottom: CGFloat, isOpen: Bool) -> some View {
+        HomeView(headerBottom: headerBottom,
+                 onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } },
+                 onArchive: { changeView { nav.go(to: .trips) } })
             .opacity(isOpen ? 0 : 1)
             .allowsHitTesting(!isOpen)
             .animation(Layout.present, value: isOpen)
@@ -204,48 +214,28 @@ struct RootView: View {
     }
 }
 
-/// `c/nav` — one persistent header across both screens. The title is a slot:
-/// "Orsa" on home, the trip name on detail, with the back link fading in above
-/// it. Positioned by the design's cap-tops rather than by stack spacing, since
-/// Figma trims text boxes to cap height.
+/// `c/nav` — one persistent header, on every page.
+///
+/// It is not re-created per screen; it renders the path. Earlier crumbs are
+/// muted and tappable, the current one is black and inert, separated by `/`:
+///
+///     Orsa / Mexico City Trip
+///
+/// This replaces the old fixed `← All trips`, which assumed a trip has one
+/// parent. It does not — a trip is reachable from home and from the archive.
 struct Header: View {
     let safeTop: CGFloat
-    let trip: Trip?
-    let showingSettings: Bool
-    var onExitTrip: () -> Void
-    var onExitSettings: () -> Void
+    let path: [Route]
+    var onCrumb: (Int) -> Void
     var onAvatar: () -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
 
-            if let label = backLabel {
-                Text(label)
-                    .font(Typeface.display(14))
-                    .foregroundStyle(Palette.backLink)
-                    .offset(y: DesignY.capTop(64, 14))
-                    .onTapGesture { showingSettings ? onExitSettings() : onExitTrip() }
-                    .transition(.opacity)
-            }
+            crumbs
+                .offset(y: DesignY.capTop(80, Self.crumbSize))
 
-            Text(title)
-                .font(Typeface.display(28))
-                .foregroundStyle(Palette.textDefault)
-                // Home's wordmark sits 6pt higher than the detail title, which
-                // has the back link above it.
-                .offset(y: DesignY.capTop(trip == nil && !showingSettings ? 80 : 86, 28))
-
-            trailing
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(.horizontal, Layout.margin)
-        .frame(height: DesignY.fromTop(118))
-        .background(Palette.pageBG)
-    }
-
-    @ViewBuilder private var trailing: some View {
-        if trip == nil && !showingSettings {
             Image("avatar")
                 .resizable().scaledToFill()
                 .frame(width: 32, height: 32)
@@ -253,27 +243,33 @@ struct Header: View {
                 .contentShape(Circle())
                 .offset(y: DesignY.fromTop(74))          // avatar box 74..106
                 .onTapGesture(perform: onAvatar)
-                .transition(.opacity)
-        } else if !showingSettings {
-            Image("icon-settings")
-                .renderingMode(.template)
-                .foregroundStyle(Palette.iconStroke)
-                .frame(width: 16, height: 16)
-                .contentShape(Rectangle())
-                .offset(y: DesignY.fromTop(77))          // gear box 77..93
-                .onTapGesture(perform: onAvatar)
-                .transition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .padding(.horizontal, Layout.margin)
+        .frame(height: DesignY.fromTop(118))
+        .background(Palette.pageBG)
     }
 
-    private var title: String {
-        if showingSettings { return "Settings" }
-        return trip?.name ?? "Orsa"
-    }
+    private static let crumbSize: CGFloat = 20
 
-    private var backLabel: String? {
-        if showingSettings { return "\u{2190} Back" }
-        return trip == nil ? nil : "\u{2190} All trips"
+    /// An HStack rather than one concatenated `Text`, because each crumb needs
+    /// its own tap target.
+    private var crumbs: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(path.enumerated()), id: \.offset) { i, route in
+                if i > 0 {
+                    Text("/").foregroundStyle(Palette.textMuted)
+                }
+                Text(route.crumb)
+                    .foregroundStyle(i == path.count - 1 ? Palette.textDefault
+                                                         : Palette.textMuted)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onCrumb(i) }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(Typeface.display(Self.crumbSize))
+        .lineLimit(1)
     }
 }
 

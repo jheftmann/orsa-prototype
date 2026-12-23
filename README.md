@@ -2,7 +2,8 @@
 
 Throwaway SwiftUI prototype for studying one navigation pattern before committing to it in
 the Orsa design system. **Deliberately separate from `orsa-app`** — no shared code, no
-networking, no auth, mock data only. Not a branch of that repo: the two have zero overlap.
+networking of its own (the map is Apple's and loads its own tiles), no auth, mock data only.
+Not a branch of that repo: the two have zero overlap.
 
 Source design: [Orsa App — Main](https://www.figma.com/design/bArzY9vH53WTqJ1iu1g1VA/Orsa-App--Main-?node-id=469-3780),
 section `mobile prototype` (469:3780) plus the two `scroll storyboard` sections.

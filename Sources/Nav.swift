@@ -13,6 +13,9 @@ enum SheetKind: Hashable {
     case assign
     case sort
     case search
+    case share
+    case collaborate
+    case calendar
 }
 
 enum FilterKind: String, CaseIterable {
@@ -75,6 +78,12 @@ final class Nav {
     private(set) var path: [Route] = [.home]
 
     private(set) var sheets: [SheetKind] = []
+    /// The trip page's sheet that is up.
+    var panel = Panel.itinerary
+    private var renamed: [UUID: String] = [:]
+    /// Notices closed with their ×, by trip.
+    private var dismissed: [UUID: Set<Int>] = [:]
+    private var collaborators: [UUID: [String]] = [:]
     private(set) var filters: [FilterKind: Set<String>] = [:]
     /// Bookings keeps its own filters, sort and search.
     private(set) var bookingFilters: [FilterKind: Set<String>] = [:]
@@ -95,9 +104,70 @@ final class Nav {
     private(set) var toast = false
 
     /// Everything that still exists, newest first. All trips shows these.
-    var allTrips: [Trip] { (created + Mock.trips).filter { !deleted.contains($0.id) } }
-    /// Home leaves out the archived ones.
-    var trips: [Trip] { allTrips.filter { !archived.contains($0.id) } }
+    var allTrips: [Trip] {
+        (created + Mock.trips).filter { !deleted.contains($0.id) }.map {
+            var trip = $0
+            trip.name = renamed[trip.id] ?? trip.name
+            return trip
+        }
+    }
+    /// Still to come. Home shows these.
+    var trips: [Trip] { allTrips.filter { !$0.isPast && !archived.contains($0.id) } }
+    /// Past and archived.
+    var earlierTrips: [Trip] { allTrips.filter { $0.isPast || archived.contains($0.id) } }
+
+    var isOpenTripOver: Bool {
+        guard let trip = openTrip else { return false }
+        return trip.isPast || archived.contains(trip.id)
+    }
+
+    /// Nothing on the itinerary at all, filters aside.
+    var isOpenTripEmpty: Bool {
+        openTrip != nil && Mock.days.allSatisfy { segments(on: $0).isEmpty }
+    }
+
+    /// What the add button says; nil leaves it a plain +.
+    var addLabel: String? {
+        switch current {
+        case .home, .trips: "Create a trip"
+        case .trip: panel != .itinerary || isOpenTripEmpty ? "Start planning" : nil
+        case .settings, .bookings: nil
+        }
+    }
+
+    var notices: [Notice] {
+        guard let trip = openTrip, !created.contains(where: { $0.id == trip.id }),
+              !isOpenTripOver else { return [] }
+        return Mock.notices.filter { !(dismissed[trip.id] ?? []).contains($0.id) }
+    }
+
+    func dismiss(_ notice: Notice) {
+        if let id = openTrip?.id { dismissed[id, default: []].insert(notice.id) }
+    }
+
+    func rename(_ name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let id = openTrip?.id, !name.isEmpty { renamed[id] = name }
+    }
+
+    var openCollaborators: [String] {
+        guard let id = openTrip?.id else { return [] }
+        return collaborators[id] ?? ["Traveler 1", "Traveler 2"]
+    }
+
+    func setCollaborators(_ names: [String]) {
+        if let id = openTrip?.id { collaborators[id] = names }
+    }
+
+    /// What "Share itinerary" hands to the system share sheet.
+    var itineraryText: String {
+        let days = Mock.days.compactMap { day -> String? in
+            let rows = segments(on: day)
+            return rows.isEmpty ? nil
+                : ([day.date] + rows.map { "• " + $0.title }).joined(separator: "\n")
+        }
+        return ([openTrip?.name ?? ""] + days).joined(separator: "\n\n")
+    }
 
     /// The booking in the sheet. Kept after closing so it doesn't blank mid-slide.
     private(set) var booking: BookingDetail?
@@ -354,7 +424,10 @@ final class Nav {
     /// pushing a second copy, so home → trip → Orsa cannot leave two `home`
     /// crumbs behind.
     func go(to route: Route) {
-        if case .trip = route { filters = [:] }
+        if case .trip = route {
+            filters = [:]
+            panel = .itinerary
+        }
         if route == .bookings {
             bookingFilters = [:]
             sort = .newest

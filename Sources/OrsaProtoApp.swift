@@ -44,8 +44,8 @@ struct RootView: View {
         // own vertical movement; these slide the whole pair out of the way.
         let pushed = nav.current.isPushed
 
-        // Bookings keeps the add button, as its filtered frames draw it.
-        let hidesAdd = pushed && nav.current != .bookings
+        // Account is the one page with nothing to add.
+        let hidesAdd = nav.current == .settings
 
         ZStack(alignment: .topLeading) {
             // Sibling of the content, so cancelling the shift below can't feed
@@ -66,11 +66,16 @@ struct RootView: View {
                    crumbs: nav.path.map(nav.crumb),
                    onCrumb: { i in changeView { nav.pop(toCrumb: i) } },
                    onAvatar: { changeView { nav.go(to: .settings) } })
+                // Every page but a trip draws a rule under the nav.
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                        .opacity(isOpen ? 0 : 1)
+                }
                 .animation(Layout.push, value: pushed)
                 .animation(Layout.present, value: isOpen)
 
             // Content slides left as Settings pushes in over it.
-            home(headerBottom: headerBottom, isOpen: isOpen)
+            home(size: size, headerBottom: headerBottom, isOpen: isOpen)
                 // Slides fully out of the viewport. A partial parallax leaves the
                 // cards half-covered by the pushed page, which reads as them
                 // scaling rather than physically leaving.
@@ -91,7 +96,8 @@ struct RootView: View {
             // with current state while its *content* stayed stale, so Trips
             // slid in showing Settings. Same failure as the sheet stack in
             // TripDetailView, same fix — park each one off-screen instead.
-            TripsView(trips: nav.allTrips, archived: nav.archived, width: size.width, screenH: size.height,
+            TripsView(upcoming: nav.trips, earlier: nav.earlierTrips, archived: nav.archived,
+                      width: size.width, screenH: size.height,
                       headerBottom: headerBottom,
                       onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } })
                 .offset(x: nav.current == .trips ? 0 : size.width)
@@ -105,7 +111,7 @@ struct RootView: View {
                 .animation(Layout.push, value: nav.current)
 
             SettingsView(width: size.width, screenH: size.height,
-                         headerBottom: headerBottom)
+                         headerBottom: headerBottom, keyboard: keyboard)
                 .offset(x: nav.current == .settings ? 0 : size.width)
                 .allowsHitTesting(nav.current == .settings)
                 .animation(Layout.push, value: nav.current)
@@ -116,6 +122,7 @@ struct RootView: View {
                 .opacity(hidesAdd && !nav.toast ? 0 : 1)
                 .allowsHitTesting(!hidesAdd && !nav.toast)
                 .animation(Layout.slide, value: nav.toast)
+                .animation(Layout.slide, value: nav.addLabel)
                 .animation(Layout.push, value: pushed)
             }
             .blur(radius: nav.sheets.isEmpty ? 0 : Layout.scrimBlur)
@@ -144,9 +151,12 @@ struct RootView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
-    private func home(headerBottom: CGFloat, isOpen: Bool) -> some View {
-        HomeView(headerBottom: headerBottom,
+    private func home(size: CGSize, headerBottom: CGFloat, isOpen: Bool) -> some View {
+        HomeView(width: size.width,
+                 screenH: size.height,
+                 headerBottom: headerBottom,
                  trips: nav.trips,
+                 hasArchive: !nav.earlierTrips.isEmpty,
                  bookings: nav.unassigned,
                  onBooking: nav.open,
                  onAssign: nav.askToAssign,
@@ -166,20 +176,29 @@ struct RootView: View {
                        width: size.width,
                        screenH: size.height,
                        headerBottom: headerBottom,
-                       onSettings: { nav.present(.tripSettings) })
+                       isArchived: nav.archived.contains(open?.id ?? UUID()),
+                       onMeta: nav.present)
             .offset(y: isOpen ? 0 : size.height)
             .allowsHitTesting(isOpen)
             .animation(Layout.present, value: isOpen)
     }
 
-    private var addWidth: CGFloat { nav.toast ? Layout.toastWidth : Layout.addButton }
+    private var addWidth: CGFloat {
+        nav.toast || nav.addLabel != nil ? Layout.toastWidth : Layout.addButton
+    }
 
-    /// The add button, which widens into the "Added!" pill and back.
+    /// The add button: a plain +, a labelled pill, or "Added!".
     private var addButton: some View {
         ZStack {
             Capsule().fill(nav.toast ? Palette.added : Palette.textDefault)
-            Image("icon-plus-fab").renderingMode(.template).foregroundStyle(.white)
-                .opacity(nav.toast ? 0 : 1)
+            HStack(spacing: 8) {
+                Image("icon-plus-fab").renderingMode(.template)
+                if let label = nav.addLabel {
+                    Text(label).font(Typeface.display(14)).fixedSize()
+                }
+            }
+            .foregroundStyle(.white)
+            .opacity(nav.toast ? 0 : 1)
             Text("Added!")
                 .font(Typeface.display(14))
                 .foregroundStyle(.white)
@@ -241,7 +260,11 @@ struct Header: View {
     /// An HStack rather than one concatenated `Text`, because each crumb needs
     /// its own tap target.
     private var trail: some View {
-        HStack(spacing: 4) {
+        // The longest name after "Orsa" gives way, so "Account" is never the
+        // one cut off behind a trip's name.
+        let shrinks = crumbs.indices.dropFirst().max { crumbs[$0].count < crumbs[$1].count }
+
+        return HStack(spacing: 4) {
             ForEach(Array(crumbs.enumerated()), id: \.offset) { i, crumb in
                 if i > 0 {
                     Text("/").foregroundStyle(Palette.textMuted)
@@ -249,9 +272,7 @@ struct Header: View {
                 Text(crumb)
                     .foregroundStyle(i == crumbs.count - 1 ? Palette.textDefault
                                                          : Palette.textMuted)
-                    // Only the current crumb may shorten; earlier ones are
-                    // the way back and stay readable.
-                    .fixedSize(horizontal: i < crumbs.count - 1, vertical: false)
+                    .fixedSize(horizontal: i != shrinks, vertical: false)
                     .contentShape(Rectangle())
                     .onTapGesture { onCrumb(i) }
             }
@@ -265,26 +286,38 @@ struct Header: View {
 /// `Frame 46` — location, span, and the calendar/share icons.
 struct TripMeta: View {
     let trip: Trip
-    var onSettings: () -> Void
+    let isArchived: Bool
+    var onOpen: (SheetKind) -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
 
-            Text(trip.place)
-                .foregroundStyle(Palette.rowTitle)
-                .offset(y: DesignY.capTop(120, 14))
+            HStack(spacing: 8) {
+                Text(trip.place)
+                    .foregroundStyle(Palette.rowTitle)
+                if isArchived {
+                    Text("Archived")
+                        .font(Typeface.display(10))
+                        .foregroundStyle(Palette.changed)
+                        .padding(.horizontal, 4)
+                        .frame(height: 15)
+                        .overlay(RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Palette.changed, lineWidth: 1))
+                }
+            }
+            .offset(y: DesignY.capTop(120, 14))
 
             (Text(trip.span).foregroundStyle(Palette.rowTitle)
-             + Text("   12 days").foregroundStyle(Palette.metaDim))
+             // A trip made just now has no dates to count.
+             + Text(trip.span == "Dates to come" ? "" : "   12 days")
+                 .foregroundStyle(Palette.metaDim))
                 .offset(y: DesignY.capTop(138, 14))
 
             HStack(spacing: 12) {
-                Image("icon-calendar").renderingMode(.template)
-                Image("icon-share").renderingMode(.template)
-                Image("icon-settings").renderingMode(.template)
-                    .contentShape(Rectangle().inset(by: -12))
-                    .onTapGesture(perform: onSettings)
+                icon("icon-calendar", opens: .calendar)
+                icon("icon-share", opens: .share)
+                icon("icon-settings", opens: .tripSettings)
             }
             .foregroundStyle(Palette.iconStroke)
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -293,5 +326,11 @@ struct TripMeta: View {
         .font(Typeface.display(14))
         .tracking(0.28)
         .padding(.horizontal, Layout.margin)
+    }
+
+    private func icon(_ name: String, opens sheet: SheetKind) -> some View {
+        Image(name).renderingMode(.template)
+            .contentShape(Rectangle().inset(by: -6))
+            .onTapGesture { onOpen(sheet) }
     }
 }

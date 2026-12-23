@@ -1,11 +1,11 @@
 import SwiftUI
 import Observation
+import MapKit
 
 /// Same reason as `Nav` — writes from a child's escaping closure need a
 /// reference type to reliably invalidate the view.
 @Observable
 final class Stack {
-    var expanded: Panel = .itinerary
     var scrollOffset: CGFloat = 0
 }
 
@@ -16,23 +16,25 @@ struct TripDetailView: View {
     let width: CGFloat
     let screenH: CGFloat
     let headerBottom: CGFloat
-    var onSettings: () -> Void
+    let isArchived: Bool
+    var onMeta: (SheetKind) -> Void
 
     @State private var stack = Stack()
+    @Environment(Nav.self) private var nav
 
     /// Sheets start below the trip meta block, not at the header.
     private var stackTop: CGFloat { headerBottom + 66 }
 
     var body: some View {
         let safeBottom = Screen.bottom
-        let expanded = stack.expanded
+        let expanded = nav.panel
         let scrollOffset = stack.scrollOffset
         let behind = Panel.allCases.filter { $0.rawValue < expanded.rawValue }
         let inFront = Panel.allCases.filter { $0.rawValue > expanded.rawValue }
 
         ZStack(alignment: .top) {
             // Fixed behind the sheets, so they scroll over it.
-            TripMeta(trip: trip, onSettings: onSettings)
+            TripMeta(trip: trip, isArchived: isArchived, onOpen: onMeta)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             // Listed explicitly rather than via ForEach: ForEach reused its
@@ -64,7 +66,7 @@ struct TripDetailView: View {
             onScroll: { stack.scrollOffset = $0 },
             onTap: {
                 stack.scrollOffset = 0
-                stack.expanded = panel
+                nav.panel = panel
             }
         )
     }
@@ -103,17 +105,23 @@ private struct SheetCard: View {
 
     private var isExpanded: Bool { panel == expanded }
 
+    /// Notifications is green as a sliver over the itinerary (793:28216) and
+    /// white once the map or itself is up (948:47638, 954:9981).
+    private var fill: Color {
+        panel == .notifications && expanded != .itinerary ? Palette.cardBG : panel.fill
+    }
+
     var body: some View {
         ScrollView {
             body(for: panel)
                 .frame(width: width, alignment: .topLeading)
                 .frame(minHeight: screenH + Layout.overscroll, alignment: .top)
-                .background(panel.fill, in: UnevenRoundedRectangle(
+                .background(fill, in: UnevenRoundedRectangle(
                     topLeadingRadius: Layout.sheetCorner,
                     topTrailingRadius: Layout.sheetCorner))
         }
         .scrollPosition($position)
-        .scrollDisabled(!isExpanded)
+        .scrollDisabled(!isExpanded || panel == .map)
         .scrollIndicators(.hidden)
         // The sheet keeps drawing past its frame, so it stays a solid layer all
         // the way down and can ride up over the header when scrolled.
@@ -134,39 +142,101 @@ private struct SheetCard: View {
 
     @ViewBuilder private func body(for panel: Panel) -> some View {
         switch panel {
-        case .notifications: NotificationSheet()
-        case .map: MapSheet(width: width)
+        case .notifications: NotificationSheet(isOverItinerary: expanded == .itinerary)
+        case .map:
+            // Down to where the itinerary docks, and under its round corners.
+            MapSheet(width: width,
+                     height: max(screenH - top - Screen.bottom - Layout.sliver + Layout.sheetCorner, 1),
+                     isExpanded: isExpanded)
         case .itinerary: ItinerarySheet(isExpanded: isExpanded)
         }
     }
 }
 
-/// Only the 36pt sliver is designed; the rest of the panel is empty.
+/// Alerts about the trip (948:47638), or "You're all set!" (954:9810).
 private struct NotificationSheet: View {
+    let isOverItinerary: Bool
+    @Environment(Nav.self) private var nav
+
     var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(Palette.planning).frame(width: 6, height: 6)
-            Text("Notifications")
-                .font(Typeface.meta(12))
-                .foregroundStyle(Palette.notifLabel)
+        let notices = nav.notices
+        let alarm = isOverItinerary && !notices.isEmpty
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Circle().fill(alarm ? Palette.planning : Palette.added)
+                    .frame(width: 6, height: 6)
+                Text("Notifications")
+                    .font(Typeface.meta(12))
+                    .foregroundStyle(isOverItinerary ? Palette.notifLabel : Palette.added)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 14)
+
+            VStack(spacing: 8) {
+                ForEach(notices) { notice in
+                    card(notice)
+                }
+                if notices.isEmpty {
+                    Text("You’re all set!")
+                        .font(Typeface.display(24))
+                        .foregroundStyle(Palette.added)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.top, 24)
+            // Only the label belongs on the sliver.
+            .opacity(isOverItinerary ? 0 : 1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 28)
-        .padding(.top, 14)
+        .padding(.horizontal, Layout.margin)
+        .animation(.easeOut(duration: 0.2), value: notices.count)
+    }
+
+    private func card(_ notice: Notice) -> some View {
+        HStack(spacing: 18) {
+            Image(systemName: notice.tone.icon)
+                .font(.system(size: 14))
+                .frame(width: 16)
+            Text(notice.text)
+                .font(Typeface.display(16))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .semibold))
+                .frame(width: 16, height: 16)
+                .contentShape(Rectangle().inset(by: -14))
+                .onTapGesture { nav.dismiss(notice) }
+        }
+        .foregroundStyle(notice.tone.ink)
+        .padding(.horizontal, 13)
+        .frame(minHeight: 56)
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(notice.tone.ink, lineWidth: 1))
     }
 }
 
-/// Static export for now — a live MapKit view goes here later, which is why
-/// it's isolated to this one view.
+/// A live map (954:9981). Zoomed far enough out it becomes the globe (954:10296).
 private struct MapSheet: View {
     let width: CGFloat
+    let height: CGFloat
+    let isExpanded: Bool
+
+    @State private var camera = MapCameraPosition.region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 15.83, longitude: -96.32),
+        span: MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)))
+    @State private var isFar = false
 
     var body: some View {
-        Image("map")
-            .resizable()
-            .scaledToFill()
-            .frame(width: width, height: 652)
-            .clipped()
+        Map(position: $camera)
+            // Keeps Apple's credit clear of the sheet that covers the foot.
+            .safeAreaPadding(.bottom, Layout.sheetCorner + 6)
+            .mapStyle(isFar ? .imagery(elevation: .realistic)
+                            : .standard(elevation: .realistic))
+            .onMapCameraChange { isFar = $0.camera.distance > 3_000_000 }
+            .frame(width: width, height: height)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
+                                              topTrailingRadius: Layout.sheetCorner))
+            // Collapsed, a tap raises the sheet.
+            .allowsHitTesting(isExpanded)
             .frame(maxWidth: .infinity, alignment: .top)
     }
 }
@@ -180,13 +250,19 @@ private struct ItinerarySheet: View {
             // Collapsed, a tap anywhere on the sliver should raise the sheet.
             FilterBar()
                 .allowsHitTesting(isExpanded)
+            if nav.isOpenTripEmpty {
+                ForwardingHint()
+                    .padding(.horizontal, Layout.margin)
+                    .padding(.top, 16)
+                    .allowsHitTesting(isExpanded)
+            }
             VStack(spacing: 2) {
                 ForEach(Mock.days) { day in
                     let segments = nav.segments(on: day).filter(nav.shows)
                     if !segments.isEmpty {
                         DayHeader(day: day)
                         ForEach(segments) { segment in
-                            SegmentRow(segment: segment)
+                            SegmentRow(segment: segment, faded: nav.isOpenTripOver)
                                 .contentShape(Rectangle())
                                 .onTapGesture { nav.open(segment) }
                                 // A collapsed sheet raises instead.
@@ -204,12 +280,12 @@ private struct FilterBar: View {
     @Environment(Nav.self) private var nav
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             ForEach(FilterKind.allCases, id: \.self) { kind in
-                // Black once applied — the design doesn't draw this state.
-                Pill(label: kind.rawValue.capitalized,
-                     isOn: !(nav.filters[kind] ?? []).isEmpty)
-                    .onTapGesture { nav.present(.filter(kind)) }
+                DropChip(label: kind.rawValue.capitalized,
+                         isOn: !(nav.filters[kind] ?? []).isEmpty) {
+                    nav.present(.filter(kind))
+                }
             }
             Spacer(minLength: 0)
         }
@@ -218,24 +294,6 @@ private struct FilterBar: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Palette.divider).frame(height: 1)
         }
-    }
-}
-
-private struct Pill: View {
-    let label: String
-    let isOn: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(label)
-                .font(Typeface.display(14))
-                .tracking(0.28)
-            Image("icon-chevron-down").renderingMode(.template)
-        }
-        .foregroundStyle(isOn ? Palette.textDefault : Palette.filterInk)
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -265,6 +323,8 @@ private struct DayHeader: View {
 /// rendered it at 69pt on device against a spec of 54. See `CapText`.
 struct SegmentRow: View {
     let segment: Segment
+    /// On a trip that is over (853:4542).
+    var faded = false
 
     /// 12 padding + text block + 12. With a subtitle the block is 14 (title
     /// cap) + 8 + 8 (subtitle cap) = 30, giving 54. Without one the icon's
@@ -275,7 +335,7 @@ struct SegmentRow: View {
         HStack(alignment: .top, spacing: 8) {
             Image(segment.kind.icon)
                 .renderingMode(.template)
-                .foregroundStyle(segment.kind.ink)
+                .foregroundStyle(faded ? Palette.controlLine : segment.kind.ink)
                 .frame(width: 18, height: 16)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -283,7 +343,7 @@ struct SegmentRow: View {
                 // is what sits the flight code on the title's baseline.
                 HStack(alignment: .bottom, spacing: 8) {
                     CapText(segment.title, .display, 20)
-                        .foregroundStyle(segment.titleInk)
+                        .foregroundStyle(faded ? Palette.hintInk : segment.titleInk)
                     if let code = segment.code {
                         CapText(code, .meta, 12)
                             .foregroundStyle(Palette.code)
@@ -298,12 +358,16 @@ struct SegmentRow: View {
 
             Spacer(minLength: 0)
 
-            Circle().fill(segment.dot).frame(width: 6, height: 6)
+            Circle().fill(faded ? Palette.controlLine : segment.dot).frame(width: 6, height: 6)
                 .frame(maxHeight: .infinity, alignment: .center)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: height, alignment: .top)
-        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.tileRadius))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Layout.tileRadius)
+            if faded { shape.strokeBorder(Palette.hairline, lineWidth: 1) }
+            else { shape.fill(Palette.cardBG) }
+        }
     }
 }

@@ -107,9 +107,23 @@ private struct SheetCard: View {
     var onScroll: (CGFloat) -> Void
     var onTap: () -> Void
 
+    @Environment(Nav.self) private var nav
     @State private var position = ScrollPosition(edge: .top)
 
     private var isExpanded: Bool { panel == expanded }
+
+    /// Clears the sheets docked over the foot of this one, and the add button.
+    private var bottomRoom: CGFloat {
+        let docked = Panel.allCases.count - 1 - panel.rawValue
+        return Screen.bottom + CGFloat(docked) * Layout.sliver
+            + Layout.gutter * 2 + Layout.addButton
+    }
+
+    /// Days gone by wait above the itinerary, so it has to give when pulled.
+    private var pulls: Bool {
+        panel == .itinerary && !nav.showsPastDays
+            && nav.shownTrip?.itinerary.contains(where: \.isPast) == true
+    }
 
     /// Notifications is green as a sliver over the itinerary (793:28216) and
     /// white once the map or itself is up (948:47638, 954:9981).
@@ -120,12 +134,20 @@ private struct SheetCard: View {
     var body: some View {
         ScrollView {
             body(for: panel)
+                .padding(.bottom, bottomRoom)
                 .frame(width: width, alignment: .topLeading)
-                .frame(minHeight: screenH + Layout.overscroll, alignment: .top)
-                .background(fill, in: UnevenRoundedRectangle(
-                    topLeadingRadius: Layout.sheetCorner,
-                    topTrailingRadius: Layout.sheetCorner))
+                // No taller than the screen unless the content is, so a short
+                // one has nowhere to scroll.
+                .frame(minHeight: max(screenH - top, 1), alignment: .top)
+                // Runs on past the end, so a bounce shows nothing underneath.
+                .background(alignment: .top) {
+                    UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
+                                           topTrailingRadius: Layout.sheetCorner)
+                        .fill(fill)
+                        .padding(.bottom, -Layout.overscroll)
+                }
         }
+        .scrollBounceBehavior(pulls ? .always : .basedOnSize)
         .scrollPosition($position)
         .scrollDisabled(!isExpanded || panel == .map)
         .scrollIndicators(.hidden)

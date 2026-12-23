@@ -90,6 +90,8 @@ struct SheetHost: View {
         ChoiceSheet(title: Text("Filter by ").foregroundColor(Palette.controlLine)
                         + Text(kind.rawValue).foregroundColor(Palette.textDefault),
                     options: kind.options,
+                    // A booking is one or the other, so these are radio buttons.
+                    single: kind == .status,
                     applied: nav.activeFilters[kind] ?? [],
                     isUp: nav.sheets.contains(.filter(kind)),
                     onApply: { nav.apply(kind, $0) },

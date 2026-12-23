@@ -473,7 +473,10 @@ final class Nav {
             sort = .newest
             search = ""
         }
-        if let i = path.firstIndex(of: route) {
+        if route == .settings {
+            // Account is its own area, not inside whatever you were looking at.
+            path = [.home, .settings]
+        } else if let i = path.firstIndex(of: route) {
             path.removeSubrange((i + 1)...)
         } else {
             path.append(route)

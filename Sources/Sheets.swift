@@ -24,10 +24,30 @@ struct SheetHost: View {
             bottomSheet(.tripSettings) {
                 TripSettings(name: nav.openTrip?.name ?? "",
                              isArchived: nav.archived.contains(nav.openTrip?.id ?? UUID()),
+                             isUp: nav.sheets.contains(.tripSettings),
+                             keyboard: keyboard,
+                             onRename: nav.rename,
                              onClose: nav.dismissSheet,
                              onArchive: nav.archiveOpenTrip,
                              onUnarchive: nav.unarchiveOpenTrip,
                              onDelete: { nav.askToDelete(.trip) })
+            }
+            bottomSheet(.share) {
+                ShareContent(itinerary: nav.itineraryText,
+                             onCollaborate: { nav.present(.collaborate) },
+                             onClose: nav.dismissSheet)
+            }
+            bottomSheet(.collaborate) {
+                CollaborateContent(link: "https://orsa.world/join/6a2f",
+                                   people: nav.openCollaborators,
+                                   isUp: nav.sheets.contains(.collaborate),
+                                   keyboard: keyboard,
+                                   onChange: nav.setCollaborators,
+                                   onClose: nav.dismissSheet)
+            }
+            bottomSheet(.calendar) {
+                CalendarContent(link: "https://orsa.world/api/calendar/6a2f",
+                                onClose: nav.dismissSheet)
             }
             bottomSheet(.add) {
                 AddContent(inTrip: nav.openTrip != nil && nav.holding == nil,
@@ -382,13 +402,21 @@ private struct AssignContent: View {
     }
 }
 
+/// 861:10165; renaming 976:34200; archived 976:36143.
 private struct TripSettings: View {
     let name: String
     let isArchived: Bool
+    let isUp: Bool
+    let keyboard: Keyboard
+    var onRename: (String) -> Void
     var onClose: () -> Void
     var onArchive: () -> Void
     var onUnarchive: () -> Void
     var onDelete: () -> Void
+
+    @State private var renaming = false
+    @State private var draft = ""
+    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -396,8 +424,17 @@ private struct TripSettings: View {
                         onClose: onClose)
                 .padding(.bottom, 32)
 
-            // Rename is drawn (976:34200) but not built.
-            ListRow(symbol: "pencil", label: name, ink: Palette.textDefault)
+            if renaming {
+                nameField
+            } else {
+                ListRow(symbol: "pencil", label: name,
+                        ink: isArchived ? Palette.controlLine : Palette.textDefault)
+                    .onTapGesture {
+                        draft = name
+                        renaming = true
+                        typing = true
+                    }
+            }
             if isArchived {
                 ListRow(symbol: "xmark", label: "Unarchive", ink: Palette.textDefault)
                     .onTapGesture(perform: onUnarchive)
@@ -406,10 +443,150 @@ private struct TripSettings: View {
                 ListRow(symbol: "xmark", label: "Archive", ink: Palette.controlLine)
                     .onTapGesture(perform: onArchive)
             }
-            ListRow(symbol: "xmark", label: "Delete", ink: Palette.destructive, isLast: true)
+            ListRow(symbol: "xmark", label: "Delete",
+                    ink: isArchived ? Palette.controlLine : Palette.destructive, isLast: true)
                 .onTapGesture(perform: onDelete)
         }
+        .padding(.bottom, renaming && keyboard.height > 0 ? keyboard.height + 16 : 24)
+        .animation(.easeOut(duration: keyboard.duration), value: keyboard.height)
+        // Closing the sheet any way keeps what was typed.
+        .onChange(of: isUp) { _, up in
+            if !up, renaming { commit() }
+        }
+    }
+
+    private var nameField: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                RowControl(symbol: "pencil", ink: Palette.controlLine, line: Palette.controlLine)
+                TextField("", text: $draft,
+                          prompt: Text(name).foregroundColor(Palette.controlLine))
+                    .font(Typeface.display(24))
+                    .foregroundStyle(Palette.textDefault)
+                    .tint(Palette.textDefault)
+                    .focused($typing)
+                    .submitLabel(.done)
+                    .onSubmit(commit)
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Palette.controlLine)
+                    .contentShape(Rectangle().inset(by: -14))
+                    .onTapGesture { draft = "" }
+            }
+            .frame(height: 56)
+            Rectangle().fill(Palette.hairline).frame(height: 1)
+        }
+        // The field is built after the tap, so focus it once it exists.
+        .onAppear { typing = true }
+    }
+
+    private func commit() {
+        onRename(draft)
+        renaming = false
+        typing = false
+    }
+}
+
+/// "Share this trip" (861:9556).
+private struct ShareContent: View {
+    let itinerary: String
+    var onCollaborate: () -> Void
+    var onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: Text("Share this trip").foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 16)
+            ListRow(symbol: "chevron.right", label: "Add a collaborator", ink: Palette.metaInk)
+                .onTapGesture(perform: onCollaborate)
+            // Where this goes isn't drawn; the system share sheet.
+            ShareLink(item: itinerary) {
+                ListRow(symbol: "chevron.right", label: "Share itinerary",
+                        ink: Palette.metaInk, isLast: true)
+            }
+            .buttonStyle(.plain)
+        }
         .padding(.bottom, 24)
+    }
+}
+
+/// "Add a collaborator to this trip" (976:28832).
+private struct CollaborateContent: View {
+    let link: String
+    let people: [String]
+    let isUp: Bool
+    let keyboard: Keyboard
+    var onChange: ([String]) -> Void
+    var onClose: () -> Void
+
+    @State private var email = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: Text("Add a collaborator to this trip")
+                            .foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 16)
+            hint("Invite someone to join this trip. They'll need an account.")
+
+            hint("Send a link to someone to invite them to join this trip.")
+                .padding(.top, 40)
+            CopyField(text: link).padding(.top, 8)
+
+            hint("Invite them by email").padding(.top, 24)
+            InputField(prompt: "email address", text: $email, symbol: "arrow.right.circle") {
+                let address = email.trimmingCharacters(in: .whitespaces)
+                if address.contains("@"), !people.contains(address) {
+                    onChange(people + [address])
+                    email = ""
+                }
+            }
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .padding(.top, 8)
+
+            if !people.isEmpty {
+                hint("On this trip").padding(.top, 24)
+                ForEach(people, id: \.self) { person in
+                    ListRow(symbol: "xmark", label: person, ink: Palette.controlLine,
+                            isLast: person == people.last)
+                        .onTapGesture { onChange(people.filter { $0 != person }) }
+                }
+            }
+        }
+        .padding(.bottom, keyboard.height > 0 ? keyboard.height + 16 : 36)
+        .animation(.easeOut(duration: keyboard.duration), value: keyboard.height)
+        .onChange(of: isUp) { _, up in
+            if !up { email = "" }
+        }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(Typeface.display(12))
+            .foregroundStyle(Palette.metaInk)
+    }
+}
+
+/// "Add this trip to your calendar" (861:9718).
+private struct CalendarContent: View {
+    let link: String
+    var onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: Text("Add this trip to your calendar")
+                            .foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 16)
+            Text("Add this itinerary to your Google or Apple calendar.")
+                .font(Typeface.display(12))
+                .foregroundStyle(Palette.textDefault)
+            CopyField(text: link)
+                .padding(.top, 24)
+        }
+        .padding(.bottom, 36)
     }
 }
 

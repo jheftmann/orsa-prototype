@@ -83,9 +83,6 @@ struct Booking: Identifiable {
     var booked = 0
     var travel = 0
 
-    var label: String {
-        switch kind { case .flight: "FLIGHT"; case .hotel: "HOTEL"; case .activity: "ACTIVITY" }
-    }
     /// `c/category tag`, as the Bookings cards name it.
     var category: String {
         switch kind { case .flight: "Transport"; case .hotel: "Stay"; case .activity: "Activity" }
@@ -101,10 +98,6 @@ struct Booking: Identifiable {
     var fill: Color? {
         ghost ? nil : (kind == .hotel ? Palette.hotelCard : Palette.flightCard)
     }
-    var ink: Color { ghost ? Palette.textDefault : Palette.textSubtle }
-    var labelInk: Color { ghost ? Palette.ghostBorder : Palette.textSubtle }
-    var metaInk: Color { ghost ? Palette.ghostMeta : Palette.cardMeta }
-
     var segment: Segment {
         Segment(id: id, kind: segmentKind, title: title, code: code, subtitle: detail,
                 confirmed: confirmed, titleInk: Palette.rowTitle)
@@ -122,7 +115,7 @@ enum BookingSort: String, CaseIterable {
 /// differs between cards.
 struct Trip: Identifiable {
     let id = UUID()
-    let name: String
+    var name: String
     let dates: String
     let lead: String
     let tail: String
@@ -130,6 +123,25 @@ struct Trip: Identifiable {
     let soonness: Soonness
     let place: String
     let span: String
+    /// Over. It leaves home and reads greyed, like an archived one.
+    var isPast = false
+}
+
+/// A card on the trip's Notifications sheet (948:47638).
+struct Notice: Identifiable {
+    enum Tone { case warning, info, urgent
+        var ink: Color {
+            switch self {
+            case .warning: Palette.changed
+            case .info: Palette.info
+            case .urgent: Palette.destructive
+            }
+        }
+        var icon: String { self == .warning ? "exclamationmark.triangle" : "checkmark.circle" }
+    }
+    let id: Int
+    let tone: Tone
+    let text: String
 }
 
 struct Segment: Identifiable {
@@ -178,6 +190,21 @@ enum Mock {
         Trip(name: "Indonesia & Japan", dates: "Sep 3-Oct 12",
              lead: "Your", tail: "trip is coming up in", days: "43 days",
              soonness: .later, place: "Huatulco", span: "April 21-May 2"),
+        Trip(name: "Mexico City", dates: "3-21 Aug 2024",
+             lead: "Your", tail: "trip was", days: "last year",
+             soonness: .later, place: "Mexico City", span: "Aug 3-21", isPast: true),
+        Trip(name: "Lisbon", dates: "2-9 Mar 2024",
+             lead: "Your", tail: "trip was", days: "last year",
+             soonness: .later, place: "Lisbon", span: "March 2-9", isPast: true),
+    ]
+
+    static let notices = [
+        Notice(id: 0, tone: .warning,
+               text: "No accommodation booked for April 23 in Oaxaca area."),
+        Notice(id: 1, tone: .info,
+               text: "Remember to confirm your outbound flight from LAX to Oaxaca on April 21."),
+        Notice(id: 2, tone: .urgent,
+               text: "Remember to confirm your return flight from Oaxaca to LAX on April 23."),
     ]
 
     /// Newest first: the unassigned three, then what is already on a trip.

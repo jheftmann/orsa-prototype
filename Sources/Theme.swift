@@ -52,6 +52,8 @@ enum Palette {
     static let changed      = Color(hex: 0xfb923c)  // edited value, status pill
     static let metaInk      = Color(hex: 0x8e8e8e)
     static let added        = Color(hex: 0x00a749)  // the "Added!" pill
+    static let info         = Color(hex: 0x3b82f6)
+    static let hintInk      = Color(hex: 0xaeaeae)  // empty states
 }
 
 enum Typeface {

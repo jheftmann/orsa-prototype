@@ -14,6 +14,7 @@ enum SheetKind: Hashable {
     case sort
     case search
     case share
+    case shareItinerary
     case collaborate
     case calendar
 }
@@ -82,6 +83,8 @@ final class Nav {
     var panel = Panel.itinerary
     /// The eye in the filter bar: whether dates with nothing on them show.
     var showsEmptyDays = false
+    /// Set by pulling the itinerary down on a trip under way (793:28423).
+    var showsPastDays = false
     private var lastTrip: UUID?
     private var renamed: [UUID: String] = [:]
     /// Notices closed with their ×, by trip.
@@ -133,12 +136,12 @@ final class Nav {
         shownTrip.map { $0.itinerary.allSatisfy { segments(on: $0).isEmpty } } ?? false
     }
 
-    /// The dates to list and what is on each. Days already gone by drop off a
-    /// trip that is under way; empty ones wait for the eye.
+    /// The dates to list and what is on each. Days already gone by wait for a
+    /// pull on a trip that is under way; empty ones wait for the eye.
     var listedDays: [(day: Day, segments: [Segment])] {
         (shownTrip?.itinerary ?? []).compactMap { day in
             let rows = segments(on: day).filter(shows)
-            return day.isPast || (rows.isEmpty && !showsEmptyDays) ? nil : (day, rows)
+            return (day.isPast && !showsPastDays) || (rows.isEmpty && !showsEmptyDays) ? nil : (day, rows)
         }
     }
 
@@ -181,16 +184,6 @@ final class Nav {
 
     func setCollaborators(_ names: [String]) {
         if let id = openTrip?.id { collaborators[id] = names }
-    }
-
-    /// What "Share itinerary" hands to the system share sheet.
-    var itineraryText: String {
-        let days = (openTrip?.itinerary ?? []).compactMap { day -> String? in
-            let rows = segments(on: day)
-            return rows.isEmpty ? nil
-                : ([day.date] + rows.map { "• " + $0.title }).joined(separator: "\n")
-        }
-        return ([openTrip?.name ?? ""] + days).joined(separator: "\n\n")
     }
 
     /// The booking in the sheet. Kept after closing so it doesn't blank mid-slide.
@@ -460,6 +453,7 @@ final class Nav {
             filters = [:]
             panel = .itinerary
             showsEmptyDays = false
+            showsPastDays = false
         }
         if route == .bookings {
             bookingFilters = [:]

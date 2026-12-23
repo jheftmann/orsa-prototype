@@ -15,24 +15,30 @@ struct HomeView: View {
     var onBookings: () -> Void
     var onOpen: (Trip) -> Void
     var onArchive: () -> Void
+    var onPlan: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if !bookings.isEmpty {
+                // With no trips and nothing new, the hint below is the whole page.
+                if !bookings.isEmpty || !trips.isEmpty {
                     // The design draws no way into Bookings; "All →" is ours.
                     heading("New bookings", onAll: onBookings)
                         .padding(.top, 23)
-                    bookingStrip.padding(.top, 16)
+                    if bookings.isEmpty {
+                        noBookings.padding(.top, 16)
+                    } else {
+                        bookingStrip.padding(.top, 16)
+                    }
                 }
 
                 if trips.isEmpty {
-                    ForwardingHint()
+                    HomeHint(onPlan: onPlan)
                         .padding(.horizontal, Layout.margin)
                         .padding(.top, 24)
                 } else {
                     heading("Your trips")
-                        .padding(.top, bookings.isEmpty ? 23 : 39)
+                        .padding(.top, 39)
                 }
 
                 VStack(spacing: 4) {
@@ -64,6 +70,22 @@ struct HomeView: View {
                     .onTapGesture(perform: onAll)
             }
         }
+        .padding(.horizontal, Layout.margin)
+    }
+
+    /// 976:28296.
+    private var noBookings: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CapText("You have no new bookings", .display, 18)
+            Spacer(minLength: 0)
+            CapText("Forward bookings to \(ForwardingHint.address)", .display, 10)
+        }
+        .foregroundStyle(Palette.controlLine)
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 120)
+        .overlay(RoundedRectangle(cornerRadius: 18)
+            .strokeBorder(Palette.hairline, style: StrokeStyle(lineWidth: 1, dash: [8, 6])))
         .padding(.horizontal, Layout.margin)
     }
 
@@ -101,5 +123,47 @@ struct HomeView: View {
             }
             .padding(.horizontal, Layout.margin)
         }
+    }
+}
+
+/// Home with no trips (853:4880).
+private struct HomeHint: View {
+    var onPlan: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("If you’ve already started making plans, forward confirmation emails to")
+                HStack(spacing: 8) {
+                    Text(verbatim: ForwardingHint.address)
+                        .underline()
+                        .foregroundStyle(Palette.textDefault)
+                    CopyGlyph(text: ForwardingHint.address, ink: Palette.cardBG)
+                        .frame(width: 32, height: 32)
+                        .background(Palette.textDefault, in: Circle())
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        (Text("Or, ")
+                         + Text("start planning").foregroundColor(Palette.textDefault))
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.cardBG)
+                            .frame(width: 32, height: 32)
+                            .background(Palette.textDefault, in: Circle())
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onPlan)
+                    Text("your")
+                }
+                Text("trip before booking.")
+            }
+        }
+        .font(Typeface.display(24))
+        .foregroundStyle(Palette.hintInk)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

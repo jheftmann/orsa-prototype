@@ -29,6 +29,8 @@ enum Panel: Int, CaseIterable, Identifiable {
 
 enum Layout {
     static let sliver: CGFloat = 36          // v2: sheet tops step 184 -> 220 -> 256
+    /// How far the itinerary is pulled down before past days return.
+    static let pullForPast: CGFloat = 50
     static let cardCorner: CGFloat = 16
 
     /// "atom / add button" in Figma — the circle that opens the create sheet and

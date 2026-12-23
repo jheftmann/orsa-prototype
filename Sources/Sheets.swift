@@ -33,9 +33,13 @@ struct SheetHost: View {
                              onDelete: { nav.askToDelete(.trip) })
             }
             bottomSheet(.share) {
-                ShareContent(itinerary: nav.itineraryText,
-                             onCollaborate: { nav.present(.collaborate) },
+                ShareContent(onCollaborate: { nav.present(.collaborate) },
+                             onItinerary: { nav.present(.shareItinerary) },
                              onClose: nav.dismissSheet)
+            }
+            bottomSheet(.shareItinerary) {
+                ShareItineraryContent(link: "https://orsa.world/shared/d9a0f3a1f8bb",
+                                      onClose: nav.dismissSheet)
             }
             bottomSheet(.collaborate) {
                 CollaborateContent(link: "https://orsa.world/join/6a2f",
@@ -243,7 +247,7 @@ struct ListRow: View {
 }
 
 private struct PillButton: View {
-    enum Style { case quiet, active, destructive }
+    enum Style { case quiet, active, filled, destructive }
     let label: String
     let style: Style
     var action: () -> Void
@@ -254,6 +258,7 @@ private struct PillButton: View {
             .foregroundStyle(ink)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
+            .background(style == .filled ? Palette.textDefault : .clear, in: Capsule())
             .overlay(Capsule().strokeBorder(line, lineWidth: 1))
             .contentShape(Capsule())
             .onTapGesture(perform: action)
@@ -263,6 +268,7 @@ private struct PillButton: View {
         switch style {
         case .quiet: Palette.controlLine
         case .active: Palette.textDefault
+        case .filled: Palette.cardBG
         case .destructive: Palette.destructive
         }
     }
@@ -270,7 +276,7 @@ private struct PillButton: View {
     private var line: Color {
         switch style {
         case .quiet: Palette.hairline
-        case .active: Palette.textDefault
+        case .active, .filled: Palette.textDefault
         case .destructive: Palette.destructive.opacity(0.2)
         }
     }
@@ -489,8 +495,8 @@ private struct TripSettings: View {
 
 /// "Share this trip" (861:9556).
 private struct ShareContent: View {
-    let itinerary: String
     var onCollaborate: () -> Void
+    var onItinerary: () -> Void
     var onClose: () -> Void
 
     var body: some View {
@@ -500,18 +506,35 @@ private struct ShareContent: View {
                 .padding(.bottom, 16)
             ListRow(symbol: "chevron.right", label: "Add a collaborator", ink: Palette.metaInk)
                 .onTapGesture(perform: onCollaborate)
-            // Where this goes isn't drawn; the system share sheet.
-            ShareLink(item: itinerary) {
-                ListRow(symbol: "chevron.right", label: "Share itinerary",
-                        ink: Palette.metaInk, isLast: true)
-            }
-            .buttonStyle(.plain)
+            ListRow(symbol: "chevron.right", label: "Share itinerary",
+                    ink: Palette.metaInk, isLast: true)
+                .onTapGesture(perform: onItinerary)
         }
         .padding(.bottom, 24)
     }
 }
 
-/// "Add a collaborator to this trip" (976:28832).
+/// "Share itinerary" (976:29004): a link anyone can read.
+private struct ShareItineraryContent: View {
+    let link: String
+    var onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: Text("Share itinerary").foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 16)
+            Text("Anyone with this link can view the trip — no account needed.")
+                .font(Typeface.display(12))
+                .foregroundStyle(Palette.metaInk)
+            CopyField(text: link)
+                .padding(.top, 24)
+        }
+        .padding(.bottom, 36)
+    }
+}
+
+/// "Add a collaborator" (976:28832).
 private struct CollaborateContent: View {
     let link: String
     let people: [String]
@@ -524,7 +547,7 @@ private struct CollaborateContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: Text("Add a collaborator to this trip")
+            SheetHeader(title: Text("Add a collaborator")
                             .foregroundColor(Palette.textDefault),
                         onClose: onClose)
                 .padding(.bottom, 16)
@@ -547,7 +570,7 @@ private struct CollaborateContent: View {
             .padding(.top, 8)
 
             if !people.isEmpty {
-                hint("On this trip").padding(.top, 24)
+                hint("Here’s who’s coming on this trip").padding(.top, 24)
                 ForEach(people, id: \.self) { person in
                     ListRow(symbol: "xmark", label: person, ink: Palette.controlLine,
                             isLast: person == people.last)
@@ -580,9 +603,15 @@ private struct CalendarContent: View {
                             .foregroundColor(Palette.textDefault),
                         onClose: onClose)
                 .padding(.bottom, 16)
-            Text("Add this itinerary to your Google or Apple calendar.")
-                .font(Typeface.display(12))
-                .foregroundStyle(Palette.textDefault)
+            HStack(spacing: 4) {
+                Text("Add this itinerary to your Google or Apple calendar.")
+                    .font(Typeface.display(12))
+                    .foregroundStyle(Palette.metaInk)
+                // What it opens isn't drawn, so it does nothing yet.
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Palette.controlLine)
+            }
             CopyField(text: link)
                 .padding(.top, 24)
         }
@@ -600,25 +629,60 @@ private struct AddContent: View {
     var onClose: () -> Void
 
     @State private var text = ""
+    /// The sentence has been read: its joining words step back (901:25759).
+    @State private var read = false
     @FocusState private var typing: Bool
 
+    /// Stands in for the server: the words that only join the parts.
+    private static let joiners: Set<String> = ["at", "on", "in", "from", "to", "with", "for"]
+
+    /// The sentence with its joining words greyed, or nil if it has none.
+    private var marked: AttributedString? {
+        var out = AttributedString()
+        var found = false
+        for (i, word) in text.split(separator: " ", omittingEmptySubsequences: false).enumerated() {
+            if i > 0 { out += AttributedString(" ") }
+            var part = AttributedString(String(word))
+            let joins = i > 0 && Self.joiners.contains(word.lowercased())
+            part.foregroundColor = joins ? Palette.controlLine : Palette.textDefault
+            found = found || joins
+            out += part
+        }
+        return found ? out : nil
+    }
+
     var body: some View {
+        // Only inside a trip is the sentence drawn being read.
+        let marks = inTrip && read ? marked : nil
+
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: Text(inTrip ? "Add to this trip" : "Start planning a new trip")
                             .foregroundColor(Palette.textDefault),
                         onClose: onClose)
                 .padding(.bottom, 24)
 
-            TextField("", text: $text,
-                      prompt: Text(inTrip
-                                   ? "Dinner at The Odeon on Tuesday"
-                                   : "“I want to go to Japan in April and see the cherry blossoms”")
-                          .foregroundColor(Palette.controlLine),
-                      axis: .vertical)
+            TextField("", text: $text, axis: .vertical)
                 .font(Typeface.display(24))
-                .foregroundStyle(Palette.textDefault)
+                .foregroundStyle(marks == nil ? Palette.textDefault : .clear)
                 .tint(Palette.textDefault)
                 .focused($typing)
+                // The field can't colour single words, and cuts a long hint off
+                // at one line, so both are drawn over it.
+                .overlay(alignment: .topLeading) {
+                    Group {
+                        if let marks {
+                            Text(marks)
+                        } else if text.isEmpty {
+                            Text(inTrip
+                                 ? "Dinner at The Odeon on Tuesday"
+                                 : "“I want to go to Japan in April and see the cherry blossoms”")
+                                .foregroundStyle(Palette.controlLine)
+                        }
+                    }
+                    .font(Typeface.display(24))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .allowsHitTesting(false)
+                }
                 .frame(height: 170, alignment: .top)
                 .contentShape(Rectangle())
                 .onTapGesture { typing = true }
@@ -632,11 +696,18 @@ private struct AddContent: View {
                 .padding(.top, 4)
                 .padding(.bottom, 16)
 
-            PillButton(label: "Create", style: text.isEmpty ? .quiet : .active) {
+            PillButton(label: "Create",
+                       style: text.isEmpty ? .quiet : marks == nil ? .active : .filled) {
                 if !text.isEmpty { onCreate(text) }
             }
             .padding(.bottom, keyboard.height > 0 ? keyboard.height + 24 : 36)
             .animation(.easeOut(duration: keyboard.duration), value: keyboard.height)
+        }
+        // Read once the typing pauses.
+        .task(id: text) {
+            read = false
+            try? await Task.sleep(for: .seconds(0.7))
+            if !Task.isCancelled { read = true }
         }
         .onChange(of: isUp) { _, up in
             typing = up

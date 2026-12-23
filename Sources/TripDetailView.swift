@@ -115,8 +115,8 @@ private struct SheetCard: View {
     /// Clears the sheets docked over the foot of this one, and the add button.
     private var bottomRoom: CGFloat {
         let docked = Panel.allCases.count - 1 - panel.rawValue
-        return Screen.bottom + CGFloat(docked) * Layout.sliver
-            + Layout.gutter * 2 + Layout.addButton
+        return max(Screen.bottom + CGFloat(docked) * Layout.sliver,
+                   Layout.addInset + Layout.addButton) + Layout.gutter
     }
 
     /// Days gone by wait above the itinerary, so it has to give when pulled.

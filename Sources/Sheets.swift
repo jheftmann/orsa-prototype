@@ -866,30 +866,48 @@ private struct AddContent: View {
     }
 }
 
-/// The empty field's example sentence, changing while the sheet is up.
+/// The empty field's example sentence: typed out, held, cleared at once, then the next,
+/// while the sheet is up.
 private struct ExampleHint: View {
     let examples: [String]
     let running: Bool
 
     @State private var index = 0
-    @State private var faded = false
+    @State private var typed = 0
 
     var body: some View {
-        Text(examples[index % examples.count])
-            .foregroundStyle(Palette.controlLine)
-            .opacity(faded ? 0 : 1)
+        Text(shown)
+            .accessibilityLabel(examples[index % examples.count])
             .task(id: running) {
                 guard running else { return }
                 // Each opening starts from the first.
                 index = 0
-                faded = false
-                while (try? await Task.sleep(for: Layout.exampleDwell)) != nil {
-                    withAnimation(.easeOut(duration: 0.35)) { faded = true }
-                    guard (try? await Task.sleep(for: .seconds(0.35))) != nil else { return }
-                    index += 1
-                    withAnimation(.easeIn(duration: 0.35)) { faded = false }
-                }
+                typed = 0
+                do {
+                    while true {
+                        let length = examples[index % examples.count].count
+                        try await Task.sleep(for: Layout.exampleGap)
+                        while typed < length {
+                            typed += 1
+                            try await Task.sleep(for: Layout.typeStep)
+                        }
+                        try await Task.sleep(for: Layout.exampleDwell)
+                        typed = 0
+                        index += 1
+                    }
+                } catch {}
             }
+    }
+
+    /// The whole sentence, with what isn't typed yet left clear, so no word
+    /// jumps to the next line halfway through.
+    private var shown: AttributedString {
+        let sentence = examples[index % examples.count]
+        var done = AttributedString(sentence.prefix(typed))
+        done.foregroundColor = Palette.controlLine
+        var rest = AttributedString(sentence.dropFirst(typed))
+        rest.foregroundColor = .clear
+        return done + rest
     }
 }
 

@@ -57,8 +57,12 @@ enum Layout {
     static let bounceRoom: CGFloat = 80
 
     /// Every vertical slide: sheets, the trip page's cards, opening a trip.
-    /// Quick, with a little overshoot as it lands.
-    static var slide: Animation { .spring(response: 0.34, dampingFraction: 0.68) }
+    /// A little overshoot as it lands. Each moves its own height in the same
+    /// time, so a tall sheet travels faster and they feel alike.
+    static var slide: Animation { .spring(response: 0.45, dampingFraction: 0.68) }
+
+    /// Small moves that answer a finger at once: the add button and a drag.
+    static var quick: Animation { .spring(response: 0.34, dampingFraction: 0.68) }
 
     /// Changing views (horizontal). Vertical motion is reserved for layers
     /// *within* a view; horizontal means you've gone somewhere else.

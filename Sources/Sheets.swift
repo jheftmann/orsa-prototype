@@ -170,6 +170,30 @@ private struct Scrim: View {
     }
 }
 
+/// The top edge of a scrolling sheet, for the sheet that carries it.
+struct SheetTopKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// Animates how far the sheet has risen, not where it is, so the distance can
+/// be measured as it opens and still be the one used.
+private struct Rise: ViewModifier, Animatable {
+    var progress: CGFloat
+    let distance: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(y: (1 - progress) * distance)
+    }
+}
+
 private struct BottomSheet<Content: View>: View {
     let isUp: Bool
     /// Another layer is above this one.
@@ -190,6 +214,8 @@ private struct BottomSheet<Content: View>: View {
     @State private var shown: [SheetKind] = []
     @State private var rootHeight: CGFloat?
     @State private var heights: [SheetKind: CGFloat] = [:]
+    /// Where a tall sheet's top has been scrolled to.
+    @State private var tallTop: CGFloat?
 
     private var isDeep: Bool { shown.count > 1 }
     private var isTall: Bool { restTop != nil && !isDeep }
@@ -197,6 +223,13 @@ private struct BottomSheet<Content: View>: View {
     private var height: CGFloat? {
         if isDeep, let top = shown.last { return heights[top] }
         return restTop.map { size.height - $0 } ?? rootHeight
+    }
+
+    /// How far down the sheet parks: just its own height, and a touch more so
+    /// the bounce on closing doesn't peek back.
+    private var travel: CGFloat {
+        let own = isTall ? size.height - (tallTop ?? restTop ?? 0) : height ?? size.height
+        return own + 12
     }
 
     private var surface: some View {
@@ -256,9 +289,10 @@ private struct BottomSheet<Content: View>: View {
                 // Content swapped in as the sheet opens rides up with it
                 // instead of appearing where it will end up.
                 .geometryGroup()
-                .offset(y: isUp ? drag : size.height)
+                .offset(y: drag)
+                .modifier(Rise(progress: isUp ? 1 : 0, distance: travel))
                 .animation(Layout.slide, value: isUp)
-                .animation(Layout.slide, value: drag)
+                .animation(Layout.quick, value: drag)
                 .gesture(
                     DragGesture(coordinateSpace: .global)
                         .updating($drag) { v, state, _ in state = max(v.translation.height, 0) }
@@ -271,6 +305,7 @@ private struct BottomSheet<Content: View>: View {
                         }
                 )
         }
+        .onPreferenceChange(SheetTopKey.self) { tallTop = $0 }
         .blur(radius: isCovered ? Layout.scrimBlur : 0)
         .animation(.easeOut(duration: 0.25), value: isCovered)
         .allowsHitTesting(isUp && !isCovered)

@@ -89,6 +89,7 @@ struct ScrollingSheet<Content: View>: View {
         }
         .overlay(alignment: .top) { header.offset(y: max(restTop - scrolled, 0)) }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .preference(key: SheetTopKey.self, value: top)
     }
 
     private var surface: UnevenRoundedRectangle {

@@ -122,8 +122,8 @@ struct RootView: View {
                         y: size.height - Layout.addInset - Layout.addButton)
                 .opacity(hidesAdd && !nav.toast ? 0 : 1)
                 .allowsHitTesting(!hidesAdd && !nav.toast)
-                .animation(Layout.slide, value: nav.toast)
-                .animation(Layout.slide, value: nav.addLabel)
+                .animation(Layout.quick, value: nav.toast)
+                .animation(Layout.quick, value: nav.addLabel)
                 .animation(Layout.push, value: pushed)
             }
             .blur(radius: nav.sheets.isEmpty ? 0 : Layout.scrimBlur)

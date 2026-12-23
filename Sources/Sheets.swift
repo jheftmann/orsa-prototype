@@ -773,6 +773,7 @@ private struct AddContent: View {
     @State private var read = false
     @FocusState private var typing: Bool
 
+    // From the CMS in the real app: orsa-docs, technical/cms-content.md.
     private static let tripExamples = [
         "I want to go to Japan in April and see the cherry blossoms",
         "A week in Oaxaca for Día de Muertos",
@@ -874,7 +875,7 @@ private struct ExampleHint: View {
     @State private var faded = false
 
     var body: some View {
-        Text("“\(examples[index % examples.count])”")
+        Text(examples[index % examples.count])
             .foregroundStyle(Palette.controlLine)
             .opacity(faded ? 0 : 1)
             .task(id: running) {

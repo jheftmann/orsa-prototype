@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Everything that dims the page: bottom sheets and the confirm dialog, in one
-/// system. `Nav.sheets` is the stack; the last one is on top.
+/// Everything that dims the page: bottom sheets, in one system. `Nav.sheets` is the stack; the last one is on top.
 ///
 /// Each layer is mounted explicitly and parked off-screen (see the note in
 /// OrsaProtoApp on why nothing here switches inside a single slot). Declaration
@@ -10,6 +9,8 @@ struct SheetHost: View {
     let nav: Nav
     let size: CGSize
     let keyboard: Keyboard
+    /// Scrolling sheets rest just under the header.
+    let headerBottom: CGFloat
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -22,7 +23,7 @@ struct SheetHost: View {
                              onClose: nav.dismissSheet,
                              onArchive: nav.archiveOpenTrip,
                              onUnarchive: nav.unarchiveOpenTrip,
-                             onDelete: { nav.present(.confirmDelete) })
+                             onDelete: { nav.askToDelete(.trip) })
             }
             bottomSheet(.add) {
                 AddContent(inTrip: nav.openTrip != nil,
@@ -31,7 +32,19 @@ struct SheetHost: View {
                            onCreate: nav.create(from:),
                            onClose: nav.dismissSheet)
             }
-            confirmDelete
+            bottomSheet(.booking, bare: true) {
+                BookingContent(nav: nav, restTop: headerBottom, size: size,
+                               keyboard: keyboard)
+            }
+            bottomSheet(.bookingEmail, bare: true) {
+                BookingEmailContent(booking: nav.booking, restTop: headerBottom, size: size,
+                                    keyboard: keyboard, onClose: nav.dismissSheet)
+            }
+            bottomSheet(.confirmDelete) {
+                ConfirmContent(what: nav.deleting,
+                               onCancel: nav.dismissSheet,
+                               onConfirm: nav.confirmDeletion)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(!nav.sheets.isEmpty)
@@ -46,29 +59,16 @@ struct SheetHost: View {
     }
 
     private func bottomSheet<Content: View>(_ kind: SheetKind,
+                                            bare: Bool = false,
                                             @ViewBuilder content: () -> Content) -> some View {
-        BottomSheet(isUp: nav.sheets.contains(kind),
+        BottomSheet(isUp: nav.isShowing(kind),
                     isCovered: nav.isCovered(kind),
                     size: size,
+                    bare: bare,
                     onDismiss: nav.dismissSheet,
                     content: content())
     }
 
-    private var confirmDelete: some View {
-        let up = nav.sheets.contains(.confirmDelete)
-        return ZStack {
-            Scrim(isUp: up, onTap: nav.dismissSheet)
-            ConfirmCard(title: "Are you sure you want to delete this trip?",
-                        message: "This can’t be undone.",
-                        onCancel: nav.dismissSheet,
-                        onConfirm: nav.deleteOpenTrip)
-                .padding(.horizontal, Layout.margin)
-                .scaleEffect(up ? 1 : 0.94)
-                .opacity(up ? 1 : 0)
-                .animation(Layout.slide, value: up)
-        }
-        .allowsHitTesting(up)
-    }
 }
 
 /// 20% black. Stacked layers each bring their own, so the page gets darker
@@ -90,15 +90,17 @@ private struct BottomSheet<Content: View>: View {
     /// Another layer is above this one.
     let isCovered: Bool
     let size: CGSize
+    /// The content draws its own surface and handles its own scrolling.
+    let bare: Bool
     var onDismiss: () -> Void
     let content: Content
 
     @GestureState private var drag: CGFloat = 0
 
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Scrim(isUp: isUp, onTap: onDismiss)
-
+    @ViewBuilder private var surface: some View {
+        if bare {
+            content
+        } else {
             content
                 .padding(.top, 24)
                 .padding(.horizontal, Layout.margin)
@@ -107,6 +109,14 @@ private struct BottomSheet<Content: View>: View {
                     topLeadingRadius: Layout.sheetCorner,
                     topTrailingRadius: Layout.sheetCorner))
                 .contentShape(Rectangle())
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Scrim(isUp: isUp, onTap: onDismiss)
+
+            surface
                 .offset(y: isUp ? drag : size.height)
                 .animation(Layout.present, value: isUp)
                 .animation(Layout.slide, value: drag)
@@ -126,19 +136,21 @@ private struct BottomSheet<Content: View>: View {
 
 // MARK: - Contents
 
-private struct SheetHeader: View {
+struct SheetHeader: View {
     let title: Text
+    var wraps = false
     var onClose: () -> Void
 
     var body: some View {
-        HStack {
+        HStack(alignment: wraps ? .top : .center) {
             title.font(Typeface.display(24))
+                .fixedSize(horizontal: false, vertical: wraps)
             Spacer(minLength: 0)
             RowControl(symbol: "xmark", ink: Palette.controlLine, line: Palette.controlLine)
                 .contentShape(Rectangle().inset(by: -10))
                 .onTapGesture(perform: onClose)
         }
-        .frame(height: 24)
+        .frame(height: wraps ? nil : 24)
     }
 }
 
@@ -158,7 +170,7 @@ private struct RowControl: View {
 }
 
 /// `c/list row` — control, label, hairline under all but the last.
-private struct ListRow: View {
+struct ListRow: View {
     let symbol: String
     let label: String
     let ink: Color
@@ -349,28 +361,26 @@ private struct AddContent: View {
     }
 }
 
-private struct ConfirmCard: View {
-    let title: String
-    let message: String
+/// Delete confirmation (975:25070), for trips and bookings alike.
+private struct ConfirmContent: View {
+    let what: Deletion
     var onCancel: () -> Void
     var onConfirm: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            Text(title)
-                .font(Typeface.display(24))
-                .foregroundStyle(Palette.textDefault)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(message)
+            SheetHeader(title: Text("Are you sure you want to delete this \(what == .trip ? "trip" : "booking")?")
+                            .foregroundColor(Palette.textDefault),
+                        wraps: true, onClose: onCancel)
+            Text("This can’t be undone.")
                 .font(Typeface.display(16))
-                .foregroundStyle(Palette.metaInk)
+                .foregroundStyle(Palette.controlLine)
             HStack(spacing: 8) {
                 PillButton(label: "Cancel", style: .quiet, action: onCancel)
                 PillButton(label: "Delete", style: .destructive, action: onConfirm)
             }
+            .padding(.horizontal, 20)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.sheetCorner))
+        .padding(.bottom, 36)
     }
 }

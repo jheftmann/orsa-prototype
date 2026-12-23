@@ -49,6 +49,7 @@ enum Palette {
     static let hairline     = Color(hex: 0xe2e2e2)  // sheet rows and buttons
     static let controlLine  = Color(hex: 0xc4c4c4)  // unselected row, close ring
     static let destructive  = Color(hex: 0xf87171)
+    static let changed      = Color(hex: 0xfb923c)  // edited value, status pill
     static let metaInk      = Color(hex: 0x8e8e8e)
     static let added        = Color(hex: 0x00a749)  // the "Added!" pill
 }

@@ -185,7 +185,13 @@ private struct ItinerarySheet: View {
                     let segments = nav.segments(on: day).filter(nav.shows)
                     if !segments.isEmpty {
                         DayHeader(day: day)
-                        ForEach(segments) { SegmentRow(segment: $0) }
+                        ForEach(segments) { segment in
+                            SegmentRow(segment: segment)
+                                .contentShape(Rectangle())
+                                .onTapGesture { nav.open(segment) }
+                                // A collapsed sheet raises instead.
+                                .allowsHitTesting(isExpanded)
+                        }
                     }
                 }
             }

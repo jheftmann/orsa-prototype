@@ -96,7 +96,9 @@ struct RootView: View {
                 .animation(Layout.push, value: nav.current)
 
             BookingsView(width: size.width, screenH: size.height,
-                         headerBottom: headerBottom)
+                         headerBottom: headerBottom,
+                         bookings: nav.bookings,
+                         onOpen: nav.open)
                 .offset(x: nav.current == .bookings ? 0 : size.width)
                 .allowsHitTesting(nav.current == .bookings)
                 .animation(Layout.push, value: nav.current)
@@ -120,7 +122,8 @@ struct RootView: View {
             .background(Palette.pageBG)
             .animation(.easeOut(duration: 0.25), value: nav.sheets.isEmpty)
 
-            SheetHost(nav: nav, size: size, keyboard: keyboard)
+            SheetHost(nav: nav, size: size, keyboard: keyboard,
+                      headerBottom: headerBottom)
             }
             .environment(nav)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -143,6 +146,8 @@ struct RootView: View {
     private func home(headerBottom: CGFloat, isOpen: Bool) -> some View {
         HomeView(headerBottom: headerBottom,
                  trips: nav.trips,
+                 bookings: nav.bookings,
+                 onBooking: nav.open,
                  onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } },
                  onArchive: { changeView { nav.go(to: .trips) } })
             .opacity(isOpen ? 0 : 1)

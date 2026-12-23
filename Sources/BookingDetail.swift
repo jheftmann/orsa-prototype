@@ -1,0 +1,79 @@
+import Foundation
+
+/// What the booking sheet shows. Built from an itinerary segment or from an
+/// unassigned booking; the values are mock data.
+struct BookingDetail: Identifiable {
+    struct Field: Identifiable {
+        let label: String
+        let value: String
+        var id: String { label }
+    }
+    struct Group: Identifiable {
+        let title: String
+        let fields: [Field]
+        var id: String { title }
+    }
+
+    let id: UUID
+    let title: String
+    let confirmation: String
+    let trip: String
+    let type: String
+    let confirmed: Bool
+    /// Typed segments have no email behind them.
+    let hasEmail: Bool
+    let groups: [Group]
+
+    init(segment: Segment, trip: String, typed: Bool) {
+        id = segment.id
+        title = segment.title
+        confirmation = typed ? "–" : "QXK7PL"
+        self.trip = trip
+        type = switch segment.kind {
+        case .flight: "Travel"
+        case .stay: "Stays"
+        case .activity: "Activities"
+        }
+        confirmed = segment.confirmed
+        hasEmail = !typed
+        groups = Self.groups(segment.kind, code: segment.code, typed: typed)
+    }
+
+    init(booking: Booking) {
+        id = booking.id
+        title = booking.title
+        confirmation = "QXK7PL"
+        trip = "Unassigned"
+        type = booking.kind == .flight ? "Travel" : "Stays"
+        confirmed = true
+        hasEmail = true
+        groups = Self.groups(booking.kind == .flight ? .flight : .stay, code: nil, typed: false,
+                             address: booking.kind == .hotel ? "Ebisu, Tokyo" : "")
+    }
+
+    private static func groups(_ kind: Segment.Kind, code: String?, typed: Bool,
+                               address: String = "Puerto Escondido") -> [Group] {
+        func group(_ title: String, _ pairs: [(String, String)]) -> Group {
+            Group(title: title,
+                  fields: pairs.map { Field(label: $0.0, value: typed ? "" : $0.1) })
+        }
+        return switch kind {
+        case .flight: [
+            group("Flight", [("Airline", "American Airlines"), ("Flight", code ?? "AA2656"),
+                             ("Departs", "12:21"), ("Arrives", "17:05")]),
+            group("Seat", [("Cabin", "Main"), ("Seat", "14C"),
+                           ("Terminal", "4"), ("Gate", "46B")]),
+        ]
+        case .stay: [
+            group("Stay", [("Check in", "15:00"), ("Check out", "11:00"),
+                           ("Nights", "3"), ("Room", "Ocean suite")]),
+            group("Property", [("Address", address), ("Phone", "+52 954 000 0000"),
+                               ("Guests", "2"), ("Rate", "Flexible")]),
+        ]
+        case .activity: [
+            group("Details", [("Time", "10:00"), ("Address", "3 Avenida Chapultepec"),
+                              ("Guests", "2"), ("Notes", "Bring the tickets")]),
+        ]
+        }
+    }
+}

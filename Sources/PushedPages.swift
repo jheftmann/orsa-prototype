@@ -47,10 +47,12 @@ struct BookingsView: View {
     let width: CGFloat
     let screenH: CGFloat
     let headerBottom: CGFloat
+    let bookings: [Booking]
+    var onOpen: (Booking) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Mock.bookings) { booking in
+            ForEach(bookings) { booking in
                 HStack(spacing: 8) {
                     Image(booking.icon)
                         .renderingMode(.template)
@@ -65,6 +67,8 @@ struct BookingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Palette.cardBG,
                             in: RoundedRectangle(cornerRadius: Layout.tileRadius))
+                .contentShape(Rectangle())
+                .onTapGesture { onOpen(booking) }
             }
             Spacer(minLength: 0)
         }

@@ -5,6 +5,8 @@ import SwiftUI
 struct HomeView: View {
     let headerBottom: CGFloat
     let trips: [Trip]
+    let bookings: [Booking]
+    var onBooking: (Booking) -> Void
     var onOpen: (Trip) -> Void
     var onArchive: () -> Void
 
@@ -61,7 +63,11 @@ struct HomeView: View {
     private var bookingStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
-                ForEach(Mock.bookings) { BookingCard(booking: $0) }
+                ForEach(bookings) { booking in
+                    BookingCard(booking: booking)
+                        .contentShape(Rectangle())
+                        .onTapGesture { onBooking(booking) }
+                }
             }
             .padding(.horizontal, Layout.margin)
         }

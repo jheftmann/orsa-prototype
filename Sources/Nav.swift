@@ -8,6 +8,8 @@ enum SheetKind: Hashable {
     case tripSettings
     case confirmDelete
     case add
+    case booking
+    case bookingEmail
 }
 
 enum FilterKind: String, CaseIterable {
@@ -22,6 +24,9 @@ enum FilterKind: String, CaseIterable {
         }
     }
 }
+
+/// What a delete confirmation is about.
+enum Deletion { case trip, booking }
 
 /// Where the user is.
 ///
@@ -81,6 +86,42 @@ final class Nav {
     /// Home leaves out the archived ones.
     var trips: [Trip] { allTrips.filter { !archived.contains($0.id) } }
 
+    /// The booking in the sheet. Kept after closing so it doesn't blank mid-slide.
+    private(set) var booking: BookingDetail?
+    private(set) var deleting = Deletion.trip
+    private var deletedBookings: Set<UUID> = []
+    private var edits: [UUID: [String: String]] = [:]
+
+    var bookings: [Booking] { Mock.bookings.filter { !deletedBookings.contains($0.id) } }
+
+    func open(_ segment: Segment) {
+        let typed = added.values.flatMap(\.values).joined().contains { $0.id == segment.id }
+        booking = BookingDetail(segment: segment, trip: openTrip?.name ?? "", typed: typed)
+        present(.booking)
+    }
+
+    func open(_ unassigned: Booking) {
+        booking = BookingDetail(booking: unassigned)
+        present(.booking)
+    }
+
+    func edit(_ id: UUID, _ key: String) -> String? { edits[id]?[key] }
+    func save(_ id: UUID, _ key: String, _ value: String?) { edits[id, default: [:]][key] = value }
+
+    func askToDelete(_ what: Deletion) {
+        deleting = what
+        present(.confirmDelete)
+    }
+
+    func confirmDeletion() {
+        switch deleting {
+        case .trip: deleteOpenTrip()
+        case .booking:
+            if let booking { deletedBookings.insert(booking.id) }
+            dismissSheets()
+        }
+    }
+
     func crumb(_ route: Route) -> String {
         if case .trip(let id) = route { return allTrips.first { $0.id == id }?.name ?? "Trip" }
         return route.crumb
@@ -90,7 +131,7 @@ final class Nav {
     func segments(on day: Day) -> [Segment] {
         guard let id = openTrip?.id else { return day.segments }
         let base = created.contains { $0.id == id } ? [] : day.segments
-        return base + (added[id]?[day.id] ?? [])
+        return (base + (added[id]?[day.id] ?? [])).filter { !deletedBookings.contains($0.id) }
     }
 
     /// Stands in for the server reading a typed sentence.
@@ -153,8 +194,14 @@ final class Nav {
     func dismissSheet() { _ = sheets.popLast() }
     func dismissSheets() { sheets = [] }
 
+    /// A confirmation takes over: whatever asked for it drops away, and comes
+    /// back on Cancel. Other layers stack.
+    func isShowing(_ sheet: SheetKind) -> Bool {
+        sheets.contains(sheet) && (sheet == .confirmDelete || sheets.last != .confirmDelete)
+    }
+
     func isCovered(_ sheet: SheetKind) -> Bool {
-        sheets.contains(sheet) && sheets.last != sheet
+        isShowing(sheet) && sheets.last != sheet
     }
 
     func apply(_ kind: FilterKind, _ choice: Set<String>) {

@@ -118,8 +118,8 @@ struct RootView: View {
                 .animation(Layout.push, value: nav.current)
 
             addButton
-                .offset(x: size.width - Layout.gutter - addWidth,
-                        y: size.height - Screen.bottom - Layout.gutter - Layout.addButton)
+                .offset(x: size.width - Layout.addInset - addWidth,
+                        y: size.height - Layout.addInset - Layout.addButton)
                 .opacity(hidesAdd && !nav.toast ? 0 : 1)
                 .allowsHitTesting(!hidesAdd && !nav.toast)
                 .animation(Layout.slide, value: nav.toast)

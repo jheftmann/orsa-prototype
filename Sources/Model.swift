@@ -36,6 +36,9 @@ enum Layout {
     /// "atom / add button" in Figma — the circle that opens the create sheet and
     /// becomes its close control.
     static let addButton: CGFloat = 48
+    /// The floating add button sits this far from the right and bottom edges of
+    /// the screen, home indicator included.
+    static let addInset: CGFloat = 36
     /// How long home's add button keeps its label.
     static let greeting = Duration.seconds(3)
 

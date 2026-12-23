@@ -4,6 +4,7 @@ import SwiftUI
 /// everything below it.
 struct HomeView: View {
     let headerBottom: CGFloat
+    let trips: [Trip]
     var onOpen: (Trip) -> Void
     var onArchive: () -> Void
 
@@ -25,15 +26,12 @@ struct HomeView: View {
                 .padding(.horizontal, Layout.margin)
                 .offset(y: DesignY.capTop(310, 18))
 
-            TripCard(trip: Mock.trips[0])
-                .padding(.horizontal, Layout.margin)
-                .offset(y: DesignY.fromTop(335))
-                .onTapGesture { onOpen(Mock.trips[0]) }
-
-            TripCard(trip: Mock.trips[1])
-                .padding(.horizontal, Layout.margin)
-                .offset(y: DesignY.fromTop(500))
-                .onTapGesture { onOpen(Mock.trips[1]) }
+            ForEach(Array(trips.prefix(2).enumerated()), id: \.element.id) { i, trip in
+                TripCard(trip: trip)
+                    .padding(.horizontal, Layout.margin)
+                    .offset(y: DesignY.fromTop(335 + CGFloat(i) * 165))
+                    .onTapGesture { onOpen(trip) }
+            }
 
             // The archive row — the second way into a trip, and the reason the
             // breadcrumb has to render a path rather than a fixed parent.

@@ -19,6 +19,7 @@ struct TripDetailView: View {
     /// Gap between stacked slivers. Compressed while the create sheet is open so
     /// the stack tightens toward the header instead of sliding off it.
     let sliverSpacing: CGFloat
+    var onSettings: () -> Void
 
     @State private var stack = Stack()
 
@@ -34,7 +35,7 @@ struct TripDetailView: View {
 
         ZStack(alignment: .top) {
             // Fixed behind the sheets, so they scroll over it.
-            TripMeta(trip: trip)
+            TripMeta(trip: trip, onSettings: onSettings)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             // Listed explicitly rather than via ForEach: ForEach reused its
@@ -138,7 +139,7 @@ private struct SheetCard: View {
         switch panel {
         case .notifications: NotificationSheet()
         case .map: MapSheet(width: width)
-        case .itinerary: ItinerarySheet()
+        case .itinerary: ItinerarySheet(isExpanded: isExpanded)
         }
     }
 }
@@ -174,13 +175,21 @@ private struct MapSheet: View {
 }
 
 private struct ItinerarySheet: View {
+    let isExpanded: Bool
+    @Environment(Nav.self) private var nav
+
     var body: some View {
         VStack(spacing: 0) {
+            // Collapsed, a tap anywhere on the sliver should raise the sheet.
             FilterBar()
+                .allowsHitTesting(isExpanded)
             VStack(spacing: 2) {
                 ForEach(Mock.days) { day in
-                    DayHeader(day: day)
-                    ForEach(day.segments) { SegmentRow(segment: $0) }
+                    let segments = day.segments.filter(nav.shows)
+                    if !segments.isEmpty {
+                        DayHeader(day: day)
+                        ForEach(segments) { SegmentRow(segment: $0) }
+                    }
                 }
             }
             .padding(.horizontal, Layout.margin)
@@ -189,9 +198,16 @@ private struct ItinerarySheet: View {
 }
 
 private struct FilterBar: View {
+    @Environment(Nav.self) private var nav
+
     var body: some View {
         HStack(spacing: 12) {
-            ForEach(["Type", "Status", "Traveler"], id: \.self) { Pill(label: $0) }
+            ForEach(FilterKind.allCases, id: \.self) { kind in
+                // Black once applied — the design doesn't draw this state.
+                Pill(label: kind.rawValue.capitalized,
+                     isOn: !(nav.filters[kind] ?? []).isEmpty)
+                    .onTapGesture { nav.present(.filter(kind)) }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Layout.margin)
@@ -204,6 +220,7 @@ private struct FilterBar: View {
 
 private struct Pill: View {
     let label: String
+    let isOn: Bool
 
     var body: some View {
         HStack(spacing: 4) {
@@ -212,7 +229,7 @@ private struct Pill: View {
                 .tracking(0.28)
             Image("icon-chevron-down").renderingMode(.template)
         }
-        .foregroundStyle(Palette.filterInk)
+        .foregroundStyle(isOn ? Palette.textDefault : Palette.filterInk)
         .padding(.horizontal, 12)
         .frame(height: 34)
         .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: 8))

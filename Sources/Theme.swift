@@ -46,6 +46,10 @@ enum Palette {
     static let iconStroke   = Color(hex: 0x595959)
     static let filterInk    = Color(hex: 0x414141)
     static let divider      = Color(hex: 0xd0d0d0)
+    static let hairline     = Color(hex: 0xe2e2e2)  // sheet rows and buttons
+    static let controlLine  = Color(hex: 0xc4c4c4)  // unselected row, close ring
+    static let destructive  = Color(hex: 0xf87171)
+    static let metaInk      = Color(hex: 0x8e8e8e)
 }
 
 enum Typeface {
@@ -77,6 +81,8 @@ extension Layout {
     static let tileRadius: CGFloat = 12  // booking cards, segment rows
     static let navHeight: CGFloat = 118  // c/nav, content bottom-anchored
     static let fabInset: CGFloat = 24
+    /// Figma's background blur of 4 is about half that as a SwiftUI radius.
+    static let scrimBlur: CGFloat = 2
 }
 
 extension Typeface {

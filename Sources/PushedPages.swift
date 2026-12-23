@@ -3,6 +3,7 @@ import SwiftUI
 /// The archive. Reached from the past-trips row on home, and a second parent
 /// for `trip` — which is the whole reason the breadcrumb renders a path.
 struct TripsView: View {
+    let trips: [Trip]
     let width: CGFloat
     let screenH: CGFloat
     let headerBottom: CGFloat
@@ -10,7 +11,7 @@ struct TripsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(Mock.trips) { trip in
+            ForEach(trips) { trip in
                 HStack {
                     Text(trip.name)
                         .font(Typeface.display(20))

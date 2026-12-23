@@ -1,0 +1,302 @@
+import SwiftUI
+
+/// Everything that dims the page: bottom sheets and the confirm dialog, in one
+/// system. `Nav.sheets` is the stack; the last one is on top.
+///
+/// Each layer is mounted explicitly and parked off-screen (see the note in
+/// OrsaProtoApp on why nothing here switches inside a single slot). Declaration
+/// order is the stacking order.
+struct SheetHost: View {
+    let nav: Nav
+    let size: CGSize
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            bottomSheet(.filter(.type)) { filter(.type) }
+            bottomSheet(.filter(.status)) { filter(.status) }
+            bottomSheet(.filter(.traveler)) { filter(.traveler) }
+            bottomSheet(.tripSettings) {
+                TripSettings(name: nav.openTrip?.name ?? "",
+                             onClose: nav.dismissSheet,
+                             onDelete: { nav.present(.confirmDelete) })
+            }
+            confirmDelete
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(!nav.sheets.isEmpty)
+    }
+
+    private func filter(_ kind: FilterKind) -> some View {
+        FilterSheet(kind: kind,
+                    applied: nav.filters[kind] ?? [],
+                    isUp: nav.sheets.contains(.filter(kind)),
+                    onApply: { nav.apply(kind, $0) },
+                    onClose: nav.dismissSheet)
+    }
+
+    private func bottomSheet<Content: View>(_ kind: SheetKind,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        BottomSheet(isUp: nav.sheets.contains(kind),
+                    isCovered: nav.isCovered(kind),
+                    size: size,
+                    onDismiss: nav.dismissSheet,
+                    content: content())
+    }
+
+    private var confirmDelete: some View {
+        let up = nav.sheets.contains(.confirmDelete)
+        return ZStack {
+            Scrim(isUp: up, onTap: nav.dismissSheet)
+            ConfirmCard(title: "Are you sure you want to delete this trip?",
+                        message: "This can’t be undone.",
+                        onCancel: nav.dismissSheet,
+                        onConfirm: nav.deleteOpenTrip)
+                .padding(.horizontal, Layout.margin)
+                .scaleEffect(up ? 1 : 0.94)
+                .opacity(up ? 1 : 0)
+                .animation(Layout.slide, value: up)
+        }
+        .allowsHitTesting(up)
+    }
+}
+
+/// 20% black. Stacked layers each bring their own, so the page gets darker
+/// with each one, as drawn.
+private struct Scrim: View {
+    let isUp: Bool
+    var onTap: () -> Void
+
+    var body: some View {
+        Color.black
+            .opacity(isUp ? 0.2 : 0)
+            .animation(.easeOut(duration: 0.25), value: isUp)
+            .onTapGesture(perform: onTap)
+    }
+}
+
+private struct BottomSheet<Content: View>: View {
+    let isUp: Bool
+    /// Another layer is above this one.
+    let isCovered: Bool
+    let size: CGSize
+    var onDismiss: () -> Void
+    let content: Content
+
+    @GestureState private var drag: CGFloat = 0
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Scrim(isUp: isUp, onTap: onDismiss)
+
+            content
+                .padding(.top, 24)
+                .padding(.horizontal, Layout.margin)
+                .frame(width: size.width, alignment: .top)
+                .background(Palette.cardBG, in: UnevenRoundedRectangle(
+                    topLeadingRadius: Layout.sheetCorner,
+                    topTrailingRadius: Layout.sheetCorner))
+                .contentShape(Rectangle())
+                .offset(y: isUp ? drag : size.height)
+                .animation(Layout.present, value: isUp)
+                .animation(Layout.slide, value: drag)
+                .gesture(
+                    DragGesture(coordinateSpace: .global)
+                        .updating($drag) { v, state, _ in state = max(v.translation.height, 0) }
+                        .onEnded { v in
+                            if v.translation.height > 80 { onDismiss() }
+                        }
+                )
+        }
+        .blur(radius: isCovered ? Layout.scrimBlur : 0)
+        .animation(.easeOut(duration: 0.25), value: isCovered)
+        .allowsHitTesting(isUp && !isCovered)
+    }
+}
+
+// MARK: - Contents
+
+private struct SheetHeader: View {
+    let title: Text
+    var onClose: () -> Void
+
+    var body: some View {
+        HStack {
+            title.font(Typeface.display(24))
+            Spacer(minLength: 0)
+            RowControl(symbol: "xmark", ink: Palette.controlLine, line: Palette.controlLine)
+                .contentShape(Rectangle().inset(by: -10))
+                .onTapGesture(perform: onClose)
+        }
+        .frame(height: 24)
+    }
+}
+
+/// `c/ui control` — a 24pt ringed glyph.
+private struct RowControl: View {
+    let symbol: String
+    let ink: Color
+    let line: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(ink)
+            .frame(width: 24, height: 24)
+            .overlay(Circle().strokeBorder(line, lineWidth: 1))
+    }
+}
+
+/// `c/list row` — control, label, hairline under all but the last.
+private struct ListRow: View {
+    let symbol: String
+    let label: String
+    let ink: Color
+    var isLast = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                RowControl(symbol: symbol, ink: ink, line: ink)
+                Text(label)
+                    .font(Typeface.display(24))
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 56)
+            if !isLast {
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+private struct PillButton: View {
+    enum Style { case quiet, active, destructive }
+    let label: String
+    let style: Style
+    var action: () -> Void
+
+    var body: some View {
+        Text(label)
+            .font(Typeface.display(16))
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .overlay(Capsule().strokeBorder(line, lineWidth: 1))
+            .contentShape(Capsule())
+            .onTapGesture(perform: action)
+    }
+
+    private var ink: Color {
+        switch style {
+        case .quiet: Palette.controlLine
+        case .active: Palette.textDefault
+        case .destructive: Palette.destructive
+        }
+    }
+
+    private var line: Color {
+        switch style {
+        case .quiet: Palette.hairline
+        case .active: Palette.textDefault
+        case .destructive: Palette.destructive.opacity(0.2)
+        }
+    }
+}
+
+private struct FilterSheet: View {
+    let kind: FilterKind
+    let applied: Set<String>
+    let isUp: Bool
+    var onApply: (Set<String>) -> Void
+    var onClose: () -> Void
+
+    /// Nothing changes on the page until Apply.
+    @State private var draft: Set<String> = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: Text("Filter by ").foregroundColor(Palette.controlLine)
+                        + Text(kind.rawValue).foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 16)
+
+            ForEach(Array(kind.options.enumerated()), id: \.element) { i, option in
+                let on = draft.contains(option)
+                ListRow(symbol: on ? "xmark" : "plus",
+                        label: option,
+                        ink: on ? Palette.textDefault : Palette.controlLine,
+                        isLast: i == kind.options.count - 1)
+                    .onTapGesture {
+                        if on { draft.remove(option) } else { draft.insert(option) }
+                    }
+            }
+
+            HStack(spacing: 8) {
+                PillButton(label: "Reset", style: draft.isEmpty ? .quiet : .active) {
+                    draft = []
+                }
+                PillButton(label: "Apply", style: draft == applied ? .quiet : .active) {
+                    onApply(draft)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
+        }
+        .onChange(of: isUp) { _, up in
+            if up { draft = applied }
+        }
+    }
+}
+
+private struct TripSettings: View {
+    let name: String
+    var onClose: () -> Void
+    var onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: Text("Trip settings").foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 32)
+
+            // Rename is drawn (976:34200) but not built.
+            ListRow(symbol: "pencil", label: name, ink: Palette.textDefault)
+            // What archiving does is undecided, so it only closes.
+            ListRow(symbol: "xmark", label: "Archive", ink: Palette.controlLine)
+                .onTapGesture(perform: onClose)
+            ListRow(symbol: "xmark", label: "Delete", ink: Palette.destructive, isLast: true)
+                .onTapGesture(perform: onDelete)
+        }
+        .padding(.bottom, 24)
+    }
+}
+
+private struct ConfirmCard: View {
+    let title: String
+    let message: String
+    var onCancel: () -> Void
+    var onConfirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text(title)
+                .font(Typeface.display(24))
+                .foregroundStyle(Palette.textDefault)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(message)
+                .font(Typeface.display(16))
+                .foregroundStyle(Palette.metaInk)
+            HStack(spacing: 8) {
+                PillButton(label: "Cancel", style: .quiet, action: onCancel)
+                PillButton(label: "Delete", style: .destructive, action: onConfirm)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: Layout.sheetCorner))
+    }
+}

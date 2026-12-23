@@ -26,7 +26,6 @@ struct RootView: View {
     @State private var nav = Nav()
     @State private var keyboard = Keyboard()
     @State private var screen = ScreenWatcher()
-    @FocusState private var typing: Bool
 
     /// UIHostingController translates the whole root upward when the keyboard
     /// appears, and `.ignoresSafeArea(.keyboard)` does not prevent it. Measured
@@ -44,22 +43,6 @@ struct RootView: View {
         // Any page that arrives from the right. The home/trip pair keeps its
         // own vertical movement; these slide the whole pair out of the way.
         let pushed = nav.current.isPushed
-        let adding = nav.adding
-
-        // The sheet rides on top of the keyboard, and parks fully offscreen when closed.
-        let sheetTop = adding
-            ? size.height - keyboard.height - Layout.sheetHeight
-            : size.height
-
-        // Screen corner when idle; the sheet's top-right while creating.
-        let buttonTop = adding
-            ? sheetTop + Layout.sheetButtonInset
-            : size.height - Screen.bottom - Layout.gutter - Layout.addButton
-
-        // With the sheet open the card stack tightens toward the header: the
-        // topmost card holds its position and the ones below ride up, so each
-        // sliver peeks at roughly half height.
-        let sliverSpacing = adding ? Layout.sliver * Layout.sheetCompression : Layout.sliver
 
         ZStack(alignment: .topLeading) {
             // Sibling of the content, so cancelling the shift below can't feed
@@ -77,7 +60,7 @@ struct RootView: View {
             Palette.pageBG
 
             Header(safeTop: Screen.top,
-                   path: nav.path,
+                   crumbs: nav.path.map(nav.crumb),
                    onCrumb: { i in changeView { nav.pop(toCrumb: i) } },
                    onAvatar: { changeView { nav.go(to: .settings) } })
                 .animation(Layout.push, value: pushed)
@@ -92,13 +75,12 @@ struct RootView: View {
                 .animation(Layout.push, value: pushed)
 
             detail(open: open, size: size, headerBottom: headerBottom,
-                   isOpen: isOpen, spacing: sliverSpacing)
+                   isOpen: isOpen)
                 // Slides fully out of the viewport. A partial parallax leaves the
                 // cards half-covered by Settings, which reads as them scaling
                 // rather than physically leaving.
                 .offset(x: pushed ? -size.width : 0)
                 .animation(Layout.push, value: pushed)
-                .animation(Layout.slide, value: sliverSpacing)
 
             // Mounted explicitly rather than switched inside one slot. A
             // `switch` in a @ViewBuilder helper let SwiftUI reuse the child
@@ -106,7 +88,7 @@ struct RootView: View {
             // with current state while its *content* stayed stale, so Trips
             // slid in showing Settings. Same failure as the sheet stack in
             // TripDetailView, same fix — park each one off-screen instead.
-            TripsView(trips: nav.trips, width: size.width, screenH: size.height,
+            TripsView(trips: nav.allTrips, archived: nav.archived, width: size.width, screenH: size.height,
                       headerBottom: headerBottom,
                       onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } })
                 .offset(x: nav.current == .trips ? 0 : size.width)
@@ -125,22 +107,12 @@ struct RootView: View {
                 .allowsHitTesting(nav.current == .settings)
                 .animation(Layout.push, value: nav.current)
 
-            AddSheet(placeholder: placeholder(isOpen),
-                     width: size.width,
-                     height: Layout.sheetHeight + keyboard.height,
-                     text: $nav.draft,
-                     isFocused: $typing,
-                     onDismiss: closeSheet)
-                .offset(y: sheetTop)
-                .allowsHitTesting(adding)
-                // Same spring as the cards — a layer moving within a view.
-                .animation(Layout.slide, value: sheetTop)
-
             addButton
-                .offset(x: size.width - Layout.gutter - Layout.addButton, y: buttonTop)
-                .opacity(pushed ? 0 : 1)
-                .allowsHitTesting(!pushed)
-                .animation(Layout.slide, value: buttonTop)
+                .offset(x: size.width - Layout.gutter - addWidth,
+                        y: size.height - Screen.bottom - Layout.gutter - Layout.addButton)
+                .opacity(pushed && !nav.toast ? 0 : 1)
+                .allowsHitTesting(!pushed && !nav.toast)
+                .animation(Layout.slide, value: nav.toast)
                 .animation(Layout.push, value: pushed)
             }
             .blur(radius: nav.sheets.isEmpty ? 0 : Layout.scrimBlur)
@@ -148,7 +120,7 @@ struct RootView: View {
             .background(Palette.pageBG)
             .animation(.easeOut(duration: 0.25), value: nav.sheets.isEmpty)
 
-            SheetHost(nav: nav, size: size)
+            SheetHost(nav: nav, size: size, keyboard: keyboard)
             }
             .environment(nav)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -168,10 +140,6 @@ struct RootView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
-    private func placeholder(_ isOpen: Bool) -> String {
-        isOpen ? "Add a segment" : "Add a trip"
-    }
-
     private func home(headerBottom: CGFloat, isOpen: Bool) -> some View {
         HomeView(headerBottom: headerBottom,
                  trips: nav.trips,
@@ -183,45 +151,40 @@ struct RootView: View {
     }
 
     private func detail(open: Trip?, size: CGSize, headerBottom: CGFloat,
-                        isOpen: Bool, spacing: CGFloat) -> some View {
+                        isOpen: Bool) -> some View {
         // Always mounted, parked off the bottom when closed. Animating a plain
         // offset is far more predictable than relying on insertion transitions.
         TripDetailView(trip: open ?? Mock.trips[0],
                        width: size.width,
                        screenH: size.height,
                        headerBottom: headerBottom,
-                       sliverSpacing: spacing,
-                       onSettings: { closeSheet(); nav.present(.tripSettings) })
+                       onSettings: { nav.present(.tripSettings) })
             .offset(y: isOpen ? 0 : size.height)
             .allowsHitTesting(isOpen)
             .animation(Layout.present, value: isOpen)
     }
 
+    private var addWidth: CGFloat { nav.toast ? Layout.toastWidth : Layout.addButton }
+
+    /// The add button, which widens into the "Added!" pill and back.
     private var addButton: some View {
         ZStack {
-            Circle().fill(Palette.textDefault)
+            Capsule().fill(nav.toast ? Palette.added : Palette.textDefault)
             Image("icon-plus-fab").renderingMode(.template).foregroundStyle(.white)
+                .opacity(nav.toast ? 0 : 1)
+            Text("Added!")
+                .font(Typeface.display(14))
+                .foregroundStyle(.white)
+                .fixedSize()
+                .opacity(nav.toast ? 1 : 0)
         }
-            .frame(width: Layout.addButton, height: Layout.addButton)
-            .contentShape(Circle())
-            .onTapGesture { nav.adding ? closeSheet() : openSheet() }
+            .frame(width: addWidth, height: Layout.addButton)
+            .contentShape(Capsule())
+            .onTapGesture { nav.present(.add) }
     }
 
-    private func openSheet() {
-        nav.adding = true
-        typing = true
-    }
-
-    private func closeSheet() {
-        nav.adding = false
-        typing = false
-        nav.draft = ""
-    }
-
-    /// Any change of view dismisses the create sheet — leaving it open across a
-    /// navigation would strand a half-typed draft on an unrelated screen.
+    /// Any change of view dismisses whatever sheet is up.
     private func changeView(_ change: () -> Void) {
-        closeSheet()
         nav.dismissSheets()
         change()
     }
@@ -238,7 +201,7 @@ struct RootView: View {
 /// parent. It does not — a trip is reachable from home and from the archive.
 struct Header: View {
     let safeTop: CGFloat
-    let path: [Route]
+    let crumbs: [String]
     var onCrumb: (Int) -> Void
     var onAvatar: () -> Void
 
@@ -246,7 +209,7 @@ struct Header: View {
         ZStack(alignment: .topLeading) {
             Color.clear
 
-            crumbs
+            trail
                 // Stop short of the avatar: 32 wide plus a 12 gap.
                 .padding(.trailing, 44)
                 .offset(y: DesignY.capTop(80, Self.crumbSize))
@@ -269,18 +232,18 @@ struct Header: View {
 
     /// An HStack rather than one concatenated `Text`, because each crumb needs
     /// its own tap target.
-    private var crumbs: some View {
+    private var trail: some View {
         HStack(spacing: 4) {
-            ForEach(Array(path.enumerated()), id: \.offset) { i, route in
+            ForEach(Array(crumbs.enumerated()), id: \.offset) { i, crumb in
                 if i > 0 {
                     Text("/").foregroundStyle(Palette.textMuted)
                 }
-                Text(route.crumb)
-                    .foregroundStyle(i == path.count - 1 ? Palette.textDefault
+                Text(crumb)
+                    .foregroundStyle(i == crumbs.count - 1 ? Palette.textDefault
                                                          : Palette.textMuted)
                     // Only the current crumb may shorten; earlier ones are
                     // the way back and stay readable.
-                    .fixedSize(horizontal: i < path.count - 1, vertical: false)
+                    .fixedSize(horizontal: i < crumbs.count - 1, vertical: false)
                     .contentShape(Rectangle())
                     .onTapGesture { onCrumb(i) }
             }

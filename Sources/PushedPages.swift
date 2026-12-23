@@ -4,6 +4,7 @@ import SwiftUI
 /// for `trip` — which is the whole reason the breadcrumb renders a path.
 struct TripsView: View {
     let trips: [Trip]
+    let archived: Set<UUID>
     let width: CGFloat
     let screenH: CGFloat
     let headerBottom: CGFloat
@@ -17,7 +18,7 @@ struct TripsView: View {
                         .font(Typeface.display(20))
                         .foregroundStyle(Palette.textDefault)
                     Spacer(minLength: 0)
-                    Text(trip.dates)
+                    Text(archived.contains(trip.id) ? "Archived · \(trip.dates)" : trip.dates)
                         .font(Typeface.display(14))
                         .tracking(0.28)
                         .foregroundStyle(Palette.textMuted)

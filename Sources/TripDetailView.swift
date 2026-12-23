@@ -16,9 +16,6 @@ struct TripDetailView: View {
     let width: CGFloat
     let screenH: CGFloat
     let headerBottom: CGFloat
-    /// Gap between stacked slivers. Compressed while the create sheet is open so
-    /// the stack tightens toward the header instead of sliding off it.
-    let sliverSpacing: CGFloat
     var onSettings: () -> Void
 
     @State private var stack = Stack()
@@ -81,13 +78,13 @@ struct TripDetailView: View {
             // Slides up as the expanded sheet scrolls, then clamps under the
             // header. The first one never moves — it's already at the top.
             return max(stackTop,
-                       stackTop + CGFloat(i) * sliverSpacing - scrollOffset * Layout.sliverParallax)
+                       stackTop + CGFloat(i) * Layout.sliver - scrollOffset * Layout.sliverParallax)
         }
         if let j = inFront.firstIndex(of: panel) {
             // Docked to the bottom; never moves.
-            return screenH - safeBottom - CGFloat(inFront.count - j) * sliverSpacing
+            return screenH - safeBottom - CGFloat(inFront.count - j) * Layout.sliver
         }
-        return stackTop + CGFloat(behind.count) * sliverSpacing
+        return stackTop + CGFloat(behind.count) * Layout.sliver
     }
 }
 
@@ -185,7 +182,7 @@ private struct ItinerarySheet: View {
                 .allowsHitTesting(isExpanded)
             VStack(spacing: 2) {
                 ForEach(Mock.days) { day in
-                    let segments = day.segments.filter(nav.shows)
+                    let segments = nav.segments(on: day).filter(nav.shows)
                     if !segments.isEmpty {
                         DayHeader(day: day)
                         ForEach(segments) { SegmentRow(segment: $0) }

@@ -9,6 +9,7 @@ import SwiftUI
 struct SheetHost: View {
     let nav: Nav
     let size: CGSize
+    let keyboard: Keyboard
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -17,8 +18,18 @@ struct SheetHost: View {
             bottomSheet(.filter(.traveler)) { filter(.traveler) }
             bottomSheet(.tripSettings) {
                 TripSettings(name: nav.openTrip?.name ?? "",
+                             isArchived: nav.archived.contains(nav.openTrip?.id ?? UUID()),
                              onClose: nav.dismissSheet,
+                             onArchive: nav.archiveOpenTrip,
+                             onUnarchive: nav.unarchiveOpenTrip,
                              onDelete: { nav.present(.confirmDelete) })
+            }
+            bottomSheet(.add) {
+                AddContent(inTrip: nav.openTrip != nil,
+                           isUp: nav.sheets.contains(.add),
+                           keyboard: keyboard,
+                           onCreate: nav.create(from:),
+                           onClose: nav.dismissSheet)
             }
             confirmDelete
         }
@@ -254,7 +265,10 @@ private struct FilterSheet: View {
 
 private struct TripSettings: View {
     let name: String
+    let isArchived: Bool
     var onClose: () -> Void
+    var onArchive: () -> Void
+    var onUnarchive: () -> Void
     var onDelete: () -> Void
 
     var body: some View {
@@ -265,13 +279,73 @@ private struct TripSettings: View {
 
             // Rename is drawn (976:34200) but not built.
             ListRow(symbol: "pencil", label: name, ink: Palette.textDefault)
-            // What archiving does is undecided, so it only closes.
-            ListRow(symbol: "xmark", label: "Archive", ink: Palette.controlLine)
-                .onTapGesture(perform: onClose)
+            if isArchived {
+                ListRow(symbol: "xmark", label: "Unarchive", ink: Palette.textDefault)
+                    .onTapGesture(perform: onUnarchive)
+            } else {
+                // Grey as drawn (861:10165), though it is tappable.
+                ListRow(symbol: "xmark", label: "Archive", ink: Palette.controlLine)
+                    .onTapGesture(perform: onArchive)
+            }
             ListRow(symbol: "xmark", label: "Delete", ink: Palette.destructive, isLast: true)
                 .onTapGesture(perform: onDelete)
         }
         .padding(.bottom, 24)
+    }
+}
+
+/// "Add to this trip" inside a trip, "Start planning a new trip" elsewhere.
+/// Rides on the keyboard: the surface runs on behind it so no seam can open.
+private struct AddContent: View {
+    let inTrip: Bool
+    let isUp: Bool
+    let keyboard: Keyboard
+    var onCreate: (String) -> Void
+    var onClose: () -> Void
+
+    @State private var text = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: Text(inTrip ? "Add to this trip" : "Start planning a new trip")
+                            .foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 24)
+
+            TextField("", text: $text,
+                      prompt: Text(inTrip
+                                   ? "Dinner at The Odeon on Tuesday"
+                                   : "“I want to go to Japan in April and see the cherry blossoms”")
+                          .foregroundColor(Palette.controlLine),
+                      axis: .vertical)
+                .font(Typeface.display(24))
+                .foregroundStyle(Palette.textDefault)
+                .tint(Palette.textDefault)
+                .focused($typing)
+                .frame(height: 170, alignment: .top)
+                .contentShape(Rectangle())
+                .onTapGesture { typing = true }
+
+            Text("Reminder")
+                .font(Typeface.display(12))
+                .foregroundStyle(Palette.metaInk)
+            Text("Forward bookings to {vanity url}")
+                .font(Typeface.display(12))
+                .foregroundStyle(Palette.controlLine)
+                .padding(.top, 4)
+                .padding(.bottom, 16)
+
+            PillButton(label: "Create", style: text.isEmpty ? .quiet : .active) {
+                if !text.isEmpty { onCreate(text) }
+            }
+            .padding(.bottom, keyboard.height > 0 ? keyboard.height + 24 : 36)
+            .animation(.easeOut(duration: keyboard.duration), value: keyboard.height)
+        }
+        .onChange(of: isUp) { _, up in
+            typing = up
+            if up { text = "" }
+        }
     }
 }
 

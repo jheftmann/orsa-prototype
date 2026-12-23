@@ -263,7 +263,7 @@ private struct DayHeader: View {
 /// Height is pinned rather than derived from the content. The design's text
 /// boxes are trimmed to cap height, so letting the text frames drive the row
 /// rendered it at 69pt on device against a spec of 54. See `CapText`.
-private struct SegmentRow: View {
+struct SegmentRow: View {
     let segment: Segment
 
     /// 12 padding + text block + 12. With a subtitle the block is 14 (title

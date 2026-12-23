@@ -44,6 +44,9 @@ struct RootView: View {
         // own vertical movement; these slide the whole pair out of the way.
         let pushed = nav.current.isPushed
 
+        // Bookings keeps the add button, as its filtered frames draw it.
+        let hidesAdd = pushed && nav.current != .bookings
+
         ZStack(alignment: .topLeading) {
             // Sibling of the content, so cancelling the shift below can't feed
             // back into this measurement.
@@ -95,10 +98,8 @@ struct RootView: View {
                 .allowsHitTesting(nav.current == .trips)
                 .animation(Layout.push, value: nav.current)
 
-            BookingsView(width: size.width, screenH: size.height,
-                         headerBottom: headerBottom,
-                         bookings: nav.bookings,
-                         onOpen: nav.open)
+            BookingsView(nav: nav, width: size.width, screenH: size.height,
+                         headerBottom: headerBottom)
                 .offset(x: nav.current == .bookings ? 0 : size.width)
                 .allowsHitTesting(nav.current == .bookings)
                 .animation(Layout.push, value: nav.current)
@@ -112,8 +113,8 @@ struct RootView: View {
             addButton
                 .offset(x: size.width - Layout.gutter - addWidth,
                         y: size.height - Screen.bottom - Layout.gutter - Layout.addButton)
-                .opacity(pushed && !nav.toast ? 0 : 1)
-                .allowsHitTesting(!pushed && !nav.toast)
+                .opacity(hidesAdd && !nav.toast ? 0 : 1)
+                .allowsHitTesting(!hidesAdd && !nav.toast)
                 .animation(Layout.slide, value: nav.toast)
                 .animation(Layout.push, value: pushed)
             }
@@ -146,8 +147,10 @@ struct RootView: View {
     private func home(headerBottom: CGFloat, isOpen: Bool) -> some View {
         HomeView(headerBottom: headerBottom,
                  trips: nav.trips,
-                 bookings: nav.bookings,
+                 bookings: nav.unassigned,
                  onBooking: nav.open,
+                 onAssign: nav.askToAssign,
+                 onBookings: { changeView { nav.go(to: .bookings) } },
                  onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } },
                  onArchive: { changeView { nav.go(to: .trips) } })
             .opacity(isOpen ? 0 : 1)
@@ -185,7 +188,7 @@ struct RootView: View {
         }
             .frame(width: addWidth, height: Layout.addButton)
             .contentShape(Capsule())
-            .onTapGesture { nav.present(.add) }
+            .onTapGesture { nav.addFromButton() }
     }
 
     /// Any change of view dismisses whatever sheet is up.

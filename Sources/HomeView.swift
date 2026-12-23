@@ -7,6 +7,8 @@ struct HomeView: View {
     let trips: [Trip]
     let bookings: [Booking]
     var onBooking: (Booking) -> Void
+    var onAssign: (Booking) -> Void
+    var onBookings: () -> Void
     var onOpen: (Trip) -> Void
     var onArchive: () -> Void
 
@@ -17,14 +19,14 @@ struct HomeView: View {
             // Section headers and their "All →" links are baseline-aligned.
             // The design draws the second pair 3pt apart (spec F6); treated as
             // a slip and aligned here.
-            SectionHeader(title: "Unassigned bookings")
+            SectionHeader(title: "Unassigned bookings", onAll: onBookings)
                 .padding(.horizontal, Layout.margin)
                 .offset(y: DesignY.capTop(136, 18))
 
             bookingStrip
                 .offset(y: DesignY.fromTop(160))
 
-            SectionHeader(title: "Upcoming trips")
+            SectionHeader(title: "Upcoming trips", onAll: onArchive)
                 .padding(.horizontal, Layout.margin)
                 .offset(y: DesignY.capTop(310, 18))
 
@@ -64,7 +66,7 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 ForEach(bookings) { booking in
-                    BookingCard(booking: booking)
+                    BookingCard(booking: booking, onAssign: { onAssign(booking) })
                         .contentShape(Rectangle())
                         .onTapGesture { onBooking(booking) }
                 }
@@ -78,6 +80,7 @@ struct HomeView: View {
 
 private struct SectionHeader: View {
     let title: String
+    var onAll: () -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -88,6 +91,8 @@ private struct SectionHeader: View {
             Text("All →")
                 .font(Typeface.display(16))
                 .foregroundStyle(Palette.textMuted)
+                .contentShape(Rectangle().inset(by: -12))
+                .onTapGesture(perform: onAll)
         }
     }
 }
@@ -95,6 +100,7 @@ private struct SectionHeader: View {
 /// `atom / timeline segment` — 182x110, radius 12.
 private struct BookingCard: View {
     let booking: Booking
+    var onAssign: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -141,8 +147,7 @@ private struct BookingCard: View {
         }
     }
 
-    /// 36pt circle, 1pt stroke, 12pt plus. Inert for now — "assign to a trip"
-    /// isn't designed yet.
+    /// 36pt circle, 1pt stroke, 12pt plus. Assigns the booking to a trip.
     private var plusButton: some View {
         ZStack {
             Circle().strokeBorder(booking.ghost ? Palette.ghostPlus : Palette.textSubtle,
@@ -152,6 +157,8 @@ private struct BookingCard: View {
                 .foregroundStyle(booking.ghost ? Palette.ghostPlusInk : Palette.textSubtle)
         }
         .frame(width: 36, height: 36)
+        .contentShape(Circle())
+        .onTapGesture(perform: onAssign)
     }
 }
 

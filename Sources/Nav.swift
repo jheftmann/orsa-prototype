@@ -10,6 +10,9 @@ enum SheetKind: Hashable {
     case add
     case booking
     case bookingEmail
+    case assign
+    case sort
+    case search
 }
 
 enum FilterKind: String, CaseIterable {
@@ -73,6 +76,16 @@ final class Nav {
 
     private(set) var sheets: [SheetKind] = []
     private(set) var filters: [FilterKind: Set<String>] = [:]
+    /// Bookings keeps its own filters, sort and search.
+    private(set) var bookingFilters: [FilterKind: Set<String>] = [:]
+    private(set) var sort = BookingSort.newest
+    var search = ""
+    /// The booking the "Add to a trip" sheet is about.
+    private(set) var assigning: Booking?
+    /// Set while a new trip is being typed to hold that booking.
+    private(set) var holding: Booking?
+    /// Bookings moved to a trip in this run, booking to trip.
+    private var assigned: [UUID: UUID] = [:]
     private var deleted: Set<UUID> = []
     private(set) var archived: Set<UUID> = []
     private var created: [Trip] = []
@@ -92,17 +105,94 @@ final class Nav {
     private var deletedBookings: Set<UUID> = []
     private var edits: [UUID: [String: String]] = [:]
 
-    var bookings: [Booking] { Mock.bookings.filter { !deletedBookings.contains($0.id) } }
+    /// A booking whose trip is deleted goes back to unassigned.
+    var bookings: [Booking] {
+        Mock.bookings.filter { !deletedBookings.contains($0.id) }.map {
+            var booking = $0
+            booking.trip = assigned[booking.id] ?? booking.trip
+            if let trip = booking.trip, deleted.contains(trip) { booking.trip = nil }
+            return booking
+        }
+    }
+    var unassigned: [Booking] { bookings.filter { $0.trip == nil } }
+
+    func tripName(_ id: UUID?) -> String {
+        allTrips.first { $0.id == id }?.name ?? "Unassigned"
+    }
+
+    /// The Bookings list in its sort order, narrowed by the search.
+    var found: [Booking] {
+        let terms = search.split(separator: " ")
+        let hits = bookings.filter { booking in
+            let text = ([booking.title, booking.code ?? "", booking.type, booking.category,
+                         tripName(booking.trip)] + booking.meta).joined(separator: " ")
+            return terms.allSatisfy { text.localizedStandardContains($0) }
+        }
+        return switch sort {
+        case .newest: hits
+        case .booked: hits.sorted { $0.booked < $1.booked }
+        case .travel: hits.sorted { $0.travel < $1.travel }
+        }
+    }
+
+    /// Filtering or searching turns the Bookings grid into a list.
+    var isNarrowed: Bool { !search.isEmpty || bookingFilters.values.contains { !$0.isEmpty } }
+
+    var activeFilters: [FilterKind: Set<String>] {
+        current == .bookings ? bookingFilters : filters
+    }
 
     func open(_ segment: Segment) {
         let typed = added.values.flatMap(\.values).joined().contains { $0.id == segment.id }
+        // A booking assigned here is in `added` too, but it has its own details.
+        if typed, let assigned = bookings.first(where: { $0.id == segment.id }) {
+            return open(assigned)
+        }
         booking = BookingDetail(segment: segment, trip: openTrip?.name ?? "", typed: typed)
         present(.booking)
     }
 
     func open(_ unassigned: Booking) {
-        booking = BookingDetail(booking: unassigned)
+        booking = BookingDetail(booking: unassigned, trip: tripName(unassigned.trip))
         present(.booking)
+    }
+
+    func askToAssign(_ booking: Booking) {
+        assigning = booking
+        present(.assign)
+    }
+
+    func assign(to trip: UUID) {
+        guard let moving = assigning else { return }
+        assigned[moving.id] = trip
+        for (other, days) in added {
+            added[other] = days.mapValues { $0.filter { $0.id != moving.id } }
+        }
+        added[trip, default: [:]][Mock.days[0].id, default: []].append(moving.segment)
+        if booking?.id == moving.id { booking?.trip = tripName(trip) }
+        dismissSheet()
+        flash()
+    }
+
+    /// "Create a new trip" on the assign sheet: type it, and the booking goes in.
+    func createTripForAssigning() {
+        holding = assigning
+        dismissSheets()
+        present(.add)
+    }
+
+    func addFromButton() {
+        holding = nil
+        present(.add)
+    }
+
+    /// The add button reads "Added!" for a moment.
+    private func flash() {
+        toast = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            toast = false
+        }
     }
 
     func edit(_ id: UUID, _ key: String) -> String? { edits[id]?[key] }
@@ -130,7 +220,9 @@ final class Nav {
     /// A trip made here starts empty; the mock ones share one itinerary.
     func segments(on day: Day) -> [Segment] {
         guard let id = openTrip?.id else { return day.segments }
-        let base = created.contains { $0.id == id } ? [] : day.segments
+        // The mock trips share one itinerary; anything moved leaves it.
+        let base = created.contains { $0.id == id }
+            ? [] : day.segments.filter { assigned[$0.id] == nil }
         return (base + (added[id]?[day.id] ?? [])).filter { !deletedBookings.contains($0.id) }
     }
 
@@ -138,13 +230,16 @@ final class Nav {
     func create(from text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        if let trip = openTrip { addSegment(text, to: trip) } else { addTrip(text) }
-        dismissSheets()
-        toast = true
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.8))
-            toast = false
+        if let waiting = holding {
+            addTrip(text)
+            assigning = waiting
+            holding = nil
+            assign(to: created[0].id)
+        } else {
+            if let trip = openTrip { addSegment(text, to: trip) } else { addTrip(text) }
+            flash()
         }
+        dismissSheets()
     }
 
     private func addSegment(_ text: String, to trip: Trip) {
@@ -205,8 +300,24 @@ final class Nav {
     }
 
     func apply(_ kind: FilterKind, _ choice: Set<String>) {
-        filters[kind] = choice
+        if current == .bookings { bookingFilters[kind] = choice } else { filters[kind] = choice }
         dismissSheet()
+    }
+
+    func apply(_ choice: BookingSort) {
+        sort = choice
+        dismissSheet()
+    }
+
+    /// Non-matching bookings stay in the list, faded.
+    func matches(_ booking: Booking) -> Bool {
+        let status = booking.confirmed ? "Confirmed" : "Not confirmed"
+        func passes(_ kind: FilterKind, _ value: String) -> Bool {
+            let chosen = bookingFilters[kind] ?? []
+            return chosen.isEmpty || chosen.contains(value)
+        }
+        return passes(.type, booking.type) && passes(.status, status)
+            && passes(.traveler, booking.traveler)
     }
 
     /// Does this segment survive the applied filters? An empty filter passes all.
@@ -244,6 +355,11 @@ final class Nav {
     /// crumbs behind.
     func go(to route: Route) {
         if case .trip = route { filters = [:] }
+        if route == .bookings {
+            bookingFilters = [:]
+            sort = .newest
+            search = ""
+        }
         if let i = path.firstIndex(of: route) {
             path.removeSubrange((i + 1)...)
         } else {

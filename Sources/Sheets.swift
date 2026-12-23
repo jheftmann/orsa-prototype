@@ -17,6 +17,10 @@ struct SheetHost: View {
             bottomSheet(.filter(.type)) { filter(.type) }
             bottomSheet(.filter(.status)) { filter(.status) }
             bottomSheet(.filter(.traveler)) { filter(.traveler) }
+            bottomSheet(.sort) { sortSheet }
+            bottomSheet(.search) {
+                SearchContent(nav: nav, isUp: nav.sheets.contains(.search), keyboard: keyboard)
+            }
             bottomSheet(.tripSettings) {
                 TripSettings(name: nav.openTrip?.name ?? "",
                              isArchived: nav.archived.contains(nav.openTrip?.id ?? UUID()),
@@ -26,7 +30,7 @@ struct SheetHost: View {
                              onDelete: { nav.askToDelete(.trip) })
             }
             bottomSheet(.add) {
-                AddContent(inTrip: nav.openTrip != nil,
+                AddContent(inTrip: nav.openTrip != nil && nav.holding == nil,
                            isUp: nav.sheets.contains(.add),
                            keyboard: keyboard,
                            onCreate: nav.create(from:),
@@ -40,6 +44,14 @@ struct SheetHost: View {
                 BookingEmailContent(booking: nav.booking, restTop: headerBottom, size: size,
                                     keyboard: keyboard, onClose: nav.dismissSheet)
             }
+            bottomSheet(.assign) {
+                AssignContent(trips: nav.trips,
+                              current: nav.assigning?.trip,
+                              isUp: nav.sheets.contains(.assign),
+                              onAssign: nav.assign(to:),
+                              onCreate: nav.createTripForAssigning,
+                              onClose: nav.dismissSheet)
+            }
             bottomSheet(.confirmDelete) {
                 ConfirmContent(what: nav.deleting,
                                onCancel: nav.dismissSheet,
@@ -51,10 +63,25 @@ struct SheetHost: View {
     }
 
     private func filter(_ kind: FilterKind) -> some View {
-        FilterSheet(kind: kind,
-                    applied: nav.filters[kind] ?? [],
+        ChoiceSheet(title: Text("Filter by ").foregroundColor(Palette.controlLine)
+                        + Text(kind.rawValue).foregroundColor(Palette.textDefault),
+                    options: kind.options,
+                    applied: nav.activeFilters[kind] ?? [],
                     isUp: nav.sheets.contains(.filter(kind)),
                     onApply: { nav.apply(kind, $0) },
+                    onClose: nav.dismissSheet)
+    }
+
+    /// Not drawn: the filter sheet's pattern with the web app's sort options,
+    /// one at a time.
+    private var sortSheet: some View {
+        ChoiceSheet(title: Text("Sort by").foregroundColor(Palette.textDefault),
+                    options: BookingSort.allCases.map(\.rawValue),
+                    single: true,
+                    resting: [BookingSort.newest.rawValue],
+                    applied: [nav.sort.rawValue],
+                    isUp: nav.sheets.contains(.sort),
+                    onApply: { nav.apply($0.first.flatMap(BookingSort.init) ?? .newest) },
                     onClose: nav.dismissSheet)
     }
 
@@ -229,8 +256,12 @@ private struct PillButton: View {
     }
 }
 
-private struct FilterSheet: View {
-    let kind: FilterKind
+private struct ChoiceSheet: View {
+    let title: Text
+    let options: [String]
+    var single = false
+    /// What Reset goes back to.
+    var resting: Set<String> = []
     let applied: Set<String>
     let isUp: Bool
     var onApply: (Set<String>) -> Void
@@ -241,25 +272,25 @@ private struct FilterSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: Text("Filter by ").foregroundColor(Palette.controlLine)
-                        + Text(kind.rawValue).foregroundColor(Palette.textDefault),
-                        onClose: onClose)
+            SheetHeader(title: title, onClose: onClose)
                 .padding(.bottom, 16)
 
-            ForEach(Array(kind.options.enumerated()), id: \.element) { i, option in
+            ForEach(Array(options.enumerated()), id: \.element) { i, option in
                 let on = draft.contains(option)
                 ListRow(symbol: on ? "xmark" : "plus",
                         label: option,
                         ink: on ? Palette.textDefault : Palette.controlLine,
-                        isLast: i == kind.options.count - 1)
+                        isLast: i == options.count - 1)
                     .onTapGesture {
-                        if on { draft.remove(option) } else { draft.insert(option) }
+                        if single { draft = [option] }
+                        else if on { draft.remove(option) }
+                        else { draft.insert(option) }
                     }
             }
 
             HStack(spacing: 8) {
-                PillButton(label: "Reset", style: draft.isEmpty ? .quiet : .active) {
-                    draft = []
+                PillButton(label: "Reset", style: draft == resting ? .quiet : .active) {
+                    draft = resting
                 }
                 PillButton(label: "Apply", style: draft == applied ? .quiet : .active) {
                     onApply(draft)
@@ -271,6 +302,82 @@ private struct FilterSheet: View {
         }
         .onChange(of: isUp) { _, up in
             if up { draft = applied }
+        }
+    }
+}
+
+/// "Search bookings" (900:12626). The list behind narrows as you type.
+private struct SearchContent: View {
+    @Bindable var nav: Nav
+    let isUp: Bool
+    let keyboard: Keyboard
+
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("", text: $nav.search,
+                      prompt: Text("Search bookings").foregroundColor(Palette.controlLine))
+                .font(Typeface.display(24))
+                .foregroundStyle(Palette.textDefault)
+                .tint(Palette.textDefault)
+                .focused($typing)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { nav.dismissSheet() }
+            // Closing with the cross clears; return or a tap outside keeps it.
+            RowControl(symbol: "xmark", ink: Palette.controlLine, line: Palette.controlLine)
+                .contentShape(Rectangle().inset(by: -10))
+                .onTapGesture {
+                    nav.search = ""
+                    nav.dismissSheet()
+                }
+        }
+        .padding(.bottom, keyboard.height > 0 ? keyboard.height + 24 : 36)
+        .animation(.easeOut(duration: keyboard.duration), value: keyboard.height)
+        .onChange(of: isUp) { _, up in typing = up }
+    }
+}
+
+/// "Add this booking to a trip" (853:7188). One trip at a time.
+private struct AssignContent: View {
+    let trips: [Trip]
+    let current: UUID?
+    let isUp: Bool
+    var onAssign: (UUID) -> Void
+    var onCreate: () -> Void
+    var onClose: () -> Void
+
+    @State private var picked: UUID?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title: Text("Add this booking to a trip")
+                            .foregroundColor(Palette.textDefault),
+                        onClose: onClose)
+                .padding(.bottom, 16)
+
+            ForEach(trips) { trip in
+                let on = picked == trip.id
+                ListRow(symbol: on ? "xmark" : "plus",
+                        label: trip.name,
+                        ink: on ? Palette.textDefault : Palette.controlLine)
+                    .onTapGesture { picked = trip.id }
+            }
+            ListRow(symbol: "chevron.right", label: "Create a new trip",
+                    ink: Palette.controlLine, isLast: true)
+                .onTapGesture(perform: onCreate)
+
+            let ready = picked != nil && picked != current
+            PillButton(label: "Add this booking", style: ready ? .active : .quiet) {
+                if let picked, ready { onAssign(picked) }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
+        }
+        .onChange(of: isUp) { _, up in
+            if up { picked = current }
         }
     }
 }

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A sheet taller than the space under the header (Models: 975:25069 at rest,
-/// 975:25639 scrolled). Scrolling carries it up until it fills the screen, where
-/// the header sticks and the content runs under it.
+/// 975:25639 scrolled). Scrolling carries it up to just under the status bar,
+/// where the header sticks and the content runs under it.
 struct ScrollingSheet<Content: View>: View {
     let title: String
     /// Where the sheet's top rests before any scrolling.
@@ -30,15 +30,15 @@ struct ScrollingSheet<Content: View>: View {
         self.content = content()
     }
 
+    /// As high as the sheet goes.
+    private var stop: CGFloat { Screen.top + 4 }
     /// The surface's top edge on screen.
-    private var top: CGFloat { max(restTop - scrolled, 0) }
-    /// Grows as the sheet nears the top, keeping the title out of the status bar.
-    private var headerPadding: CGFloat { max(24, Screen.top + 8 - top) }
+    private var top: CGFloat { max(restTop - scrolled, stop) }
     /// Content that doesn't fit gets enough room to carry the sheet all the way
     /// up; content that does leaves it where it rests.
     private var surfaceHeight: CGFloat {
         let room = size.height - restTop
-        return headerHeight + contentHeight > room ? size.height : room
+        return headerHeight + contentHeight > room ? size.height - stop : room
     }
 
     var body: some View {
@@ -52,8 +52,7 @@ struct ScrollingSheet<Content: View>: View {
                         .onTapGesture(perform: onClose)
 
                     VStack(spacing: 0) {
-                        // Grows with the header, so nothing slides under it early.
-                        Color.clear.frame(height: headerHeight + headerPadding - 24)
+                        Color.clear.frame(height: headerHeight)
                         content
                             .padding(.horizontal, Layout.margin)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
@@ -68,7 +67,14 @@ struct ScrollingSheet<Content: View>: View {
                     }
                 }
             }
+            // Nothing shows above the sheet's top edge; below the screen it
+            // runs on, for the bounce.
             .scrollClipDisabled()
+            .mask(alignment: .bottom) {
+                surface
+                    .frame(height: size.height - top + Layout.bounceRoom)
+                    .offset(y: Layout.bounceRoom)
+            }
             .scrollIndicators(.hidden)
             // The padding above handles the keyboard; letting the system avoid
             // it too shoves the whole page up.
@@ -87,7 +93,7 @@ struct ScrollingSheet<Content: View>: View {
             // The room to scroll into only exists once the keyboard is up.
             .onChange(of: keyboard.height) { reveal(scroller) }
         }
-        .overlay(alignment: .top) { header.offset(y: max(restTop - scrolled, 0)) }
+        .overlay(alignment: .top) { header.offset(y: top) }
         .frame(width: size.width, height: size.height, alignment: .top)
         .preference(key: SheetTopKey.self, value: top)
     }
@@ -101,11 +107,9 @@ struct ScrollingSheet<Content: View>: View {
         SheetHeader(title: Text(title).foregroundColor(Palette.textDefault),
                     wraps: true, onClose: onClose)
             .padding(.horizontal, Layout.margin)
-            .padding(.top, headerPadding)
-            .padding(.bottom, 24)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                // Only the resting height; the extra top padding overlaps content.
-                if headerPadding == 24 { headerHeight = height }
+            .padding(.vertical, 24)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                headerHeight = $0
             }
             .background(Palette.cardBG, in: surface)
             .overlay(alignment: .bottom) {

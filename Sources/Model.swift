@@ -56,6 +56,9 @@ enum Layout {
     /// never shows a gap under it.
     static let bounceRoom: CGFloat = 80
 
+    /// How long a sheet must be still to count as open.
+    static let sheetStill: Duration = .milliseconds(150)
+
     /// The example sentence in an empty field: a letter typed, the hold once
     /// it's whole, and the empty pause before the next.
     static let typeStep: Duration = .milliseconds(15)

@@ -772,6 +772,11 @@ private struct AddContent: View {
     /// The sentence has been read: its joining words step back (901:25759).
     @State private var read = false
     @FocusState private var typing: Bool
+    /// Where the form is on screen, and whether it has come to rest there. The
+    /// examples wait for that: on a first opening the keyboard can hold up the
+    /// whole slide, so no fixed delay is safe.
+    @State private var place = CGPoint.zero
+    @State private var landed = false
 
     // From the CMS in the real app: orsa-docs, technical/cms-content.md.
     private static let tripExamples = [
@@ -826,7 +831,7 @@ private struct AddContent: View {
                             Text(marks)
                         } else if text.isEmpty {
                             ExampleHint(examples: inTrip ? Self.bookingExamples : Self.tripExamples,
-                                        running: isUp)
+                                        running: isUp && landed)
                         }
                     }
                     .font(Typeface.display(24))
@@ -853,6 +858,18 @@ private struct AddContent: View {
             .padding(.bottom, keyboard.height > 0 ? keyboard.height + 24 : 36)
             .animation(.easeOut(duration: keyboard.duration), value: keyboard.height)
         }
+        .onGeometryChange(for: CGPoint.self) {
+            let origin = $0.frame(in: .global).origin
+            return CGPoint(x: origin.x.rounded(), y: origin.y.rounded())
+        } action: { place = $0 }
+        .task(id: place) {
+            try? await Task.sleep(for: Layout.sheetStill)
+            // Still, and on screen rather than parked below or beside it.
+            if !Task.isCancelled, isUp, place.y < Screen.size.height,
+               place.x >= 0, place.x < Screen.size.width {
+                landed = true
+            }
+        }
         // Read once the typing pauses.
         .task(id: text) {
             read = false
@@ -861,7 +878,7 @@ private struct AddContent: View {
         }
         .onChange(of: isUp) { _, up in
             typing = up
-            if up { text = "" }
+            if up { text = "" } else { landed = false }
         }
     }
 }
@@ -886,7 +903,6 @@ private struct ExampleHint: View {
                 do {
                     while true {
                         let length = examples[index % examples.count].count
-                        try await Task.sleep(for: Layout.exampleGap)
                         while typed < length {
                             typed += 1
                             try await Task.sleep(for: Layout.typeStep)
@@ -894,6 +910,7 @@ private struct ExampleHint: View {
                         try await Task.sleep(for: Layout.exampleDwell)
                         typed = 0
                         index += 1
+                        try await Task.sleep(for: Layout.exampleGap)
                     }
                 } catch {}
             }

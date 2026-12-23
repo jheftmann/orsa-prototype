@@ -277,7 +277,6 @@ final class Nav {
     /// "Create a new trip" on the assign sheet: type it, and the booking goes in.
     func createTripForAssigning() {
         holding = assigning
-        dismissSheets()
         present(.add)
     }
 
@@ -396,14 +395,40 @@ final class Nav {
     func dismissSheet() { _ = sheets.popLast() }
     func dismissSheets() { sheets = [] }
 
+    /// A chevron row opens its page inside the sheet it sits on, not over it.
+    private static func isPage(_ child: SheetKind, of parent: SheetKind) -> Bool {
+        switch (parent, child) {
+        case (.share, .collaborate), (.share, .shareItinerary),
+             (.assign, .add), (.booking, .assign): true
+        default: false
+        }
+    }
+
+    /// The stack cut into sheets: each a first page and any opened from it.
+    private var stacks: [[SheetKind]] {
+        sheets.reduce(into: []) { stacks, sheet in
+            if let last = stacks.last?.last, Self.isPage(sheet, of: last) {
+                stacks[stacks.count - 1].append(sheet)
+            } else {
+                stacks.append([sheet])
+            }
+        }
+    }
+
+    /// The pages of the sheet that starts with `root`; empty if it isn't up.
+    func pages(_ root: SheetKind) -> [SheetKind] { stacks.first { $0.first == root } ?? [] }
+
+    /// Closes the top sheet, however deep into it you are.
+    func closeSheet() { sheets.removeLast(stacks.last?.count ?? 0) }
+
     /// A confirmation takes over: whatever asked for it drops away, and comes
     /// back on Cancel. Other layers stack.
     func isShowing(_ sheet: SheetKind) -> Bool {
-        sheets.contains(sheet) && (sheet == .confirmDelete || sheets.last != .confirmDelete)
+        !pages(sheet).isEmpty && (sheet == .confirmDelete || sheets.last != .confirmDelete)
     }
 
     func isCovered(_ sheet: SheetKind) -> Bool {
-        isShowing(sheet) && sheets.last != sheet
+        isShowing(sheet) && stacks.last?.first != sheet
     }
 
     func apply(_ kind: FilterKind, _ choice: Set<String>) {

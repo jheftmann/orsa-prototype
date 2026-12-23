@@ -32,35 +32,26 @@ struct SheetHost: View {
                              onUnarchive: nav.unarchiveOpenTrip,
                              onDelete: { nav.askToDelete(.trip) })
             }
-            bottomSheet(.share) {
+            bottomSheet(.share, pages: [
+                page(.collaborate, of: .share) { collaborate(isUp: $0) },
+                page(.shareItinerary, of: .share) { _ in
+                    ShareItineraryContent(link: "https://orsa.world/shared/d9a0f3a1f8bb",
+                                          onClose: nav.closeSheet)
+                },
+            ]) {
                 ShareContent(onCollaborate: { nav.present(.collaborate) },
                              onItinerary: { nav.present(.shareItinerary) },
-                             onClose: nav.dismissSheet)
-            }
-            bottomSheet(.shareItinerary) {
-                ShareItineraryContent(link: "https://orsa.world/shared/d9a0f3a1f8bb",
-                                      onClose: nav.dismissSheet)
-            }
-            bottomSheet(.collaborate) {
-                CollaborateContent(link: "https://orsa.world/join/6a2f",
-                                   people: nav.openCollaborators,
-                                   isUp: nav.sheets.contains(.collaborate),
-                                   keyboard: keyboard,
-                                   onChange: nav.setCollaborators,
-                                   onClose: nav.dismissSheet)
+                             onClose: nav.closeSheet)
             }
             bottomSheet(.calendar) {
                 CalendarContent(link: "https://orsa.world/api/calendar/6a2f",
                                 onClose: nav.dismissSheet)
             }
-            bottomSheet(.add) {
-                AddContent(inTrip: nav.openTrip != nil && nav.holding == nil,
-                           isUp: nav.sheets.contains(.add),
-                           keyboard: keyboard,
-                           onCreate: nav.create(from:),
-                           onClose: nav.dismissSheet)
-            }
-            bottomSheet(.booking, bare: true) {
+            bottomSheet(.add) { add(isUp: !nav.pages(.add).isEmpty) }
+            bottomSheet(.booking, bare: true, pages: [
+                page(.assign, of: .booking) { assign(isUp: $0) },
+                page(.add, of: .booking) { add(isUp: $0) },
+            ]) {
                 BookingContent(nav: nav, restTop: headerBottom, size: size,
                                keyboard: keyboard)
             }
@@ -68,13 +59,8 @@ struct SheetHost: View {
                 BookingEmailContent(booking: nav.booking, restTop: headerBottom, size: size,
                                     keyboard: keyboard, onClose: nav.dismissSheet)
             }
-            bottomSheet(.assign) {
-                AssignContent(trips: nav.trips,
-                              current: nav.assigning?.trip,
-                              isUp: nav.sheets.contains(.assign),
-                              onAssign: nav.assign(to:),
-                              onCreate: nav.createTripForAssigning,
-                              onClose: nav.dismissSheet)
+            bottomSheet(.assign, pages: [page(.add, of: .assign) { add(isUp: $0) }]) {
+                assign(isUp: !nav.pages(.assign).isEmpty)
             }
             bottomSheet(.confirmDelete) {
                 ConfirmContent(what: nav.deleting,
@@ -84,6 +70,37 @@ struct SheetHost: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(!nav.sheets.isEmpty)
+    }
+
+    private func collaborate(isUp: Bool) -> some View {
+        CollaborateContent(link: "https://orsa.world/join/6a2f",
+                           people: nav.openCollaborators,
+                           isUp: isUp,
+                           keyboard: keyboard,
+                           onChange: nav.setCollaborators,
+                           onClose: nav.closeSheet)
+    }
+
+    private func add(isUp: Bool) -> some View {
+        AddContent(inTrip: nav.openTrip != nil && nav.holding == nil,
+                   isUp: isUp,
+                   keyboard: keyboard,
+                   onCreate: nav.create(from:),
+                   onClose: nav.closeSheet)
+    }
+
+    private func assign(isUp: Bool) -> some View {
+        AssignContent(trips: nav.trips,
+                      current: nav.assigning?.trip,
+                      isUp: isUp,
+                      onAssign: nav.assign(to:),
+                      onCreate: nav.createTripForAssigning,
+                      onClose: nav.closeSheet)
+    }
+
+    private func page<V: View>(_ kind: SheetKind, of root: SheetKind,
+                               content: (Bool) -> V) -> SheetPage {
+        SheetPage(kind: kind, view: AnyView(content(nav.pages(root).contains(kind))))
     }
 
     private func filter(_ kind: FilterKind) -> some View {
@@ -113,15 +130,30 @@ struct SheetHost: View {
 
     private func bottomSheet<Content: View>(_ kind: SheetKind,
                                             bare: Bool = false,
+                                            pages: [SheetPage] = [],
                                             @ViewBuilder content: () -> Content) -> some View {
         BottomSheet(isUp: nav.isShowing(kind),
                     isCovered: nav.isCovered(kind),
                     size: size,
-                    bare: bare,
-                    onDismiss: nav.dismissSheet,
+                    restTop: bare ? headerBottom : nil,
+                    open: nav.pages(kind),
+                    pages: pages,
+                    onDismiss: nav.closeSheet,
+                    onBack: nav.dismissSheet,
                     content: content())
     }
 
+}
+
+/// A page a chevron row opens inside its sheet.
+private struct SheetPage {
+    let kind: SheetKind
+    let view: AnyView
+}
+
+extension EnvironmentValues {
+    /// Set on pages opened from a sheet: their header offers the way back.
+    @Entry var sheetBack: (() -> Void)? = nil
 }
 
 /// 20% black. Stacked layers each bring their own, so the page gets darker
@@ -143,26 +175,75 @@ private struct BottomSheet<Content: View>: View {
     /// Another layer is above this one.
     let isCovered: Bool
     let size: CGSize
-    /// The content draws its own surface and handles its own scrolling.
-    let bare: Bool
+    /// Where a tall sheet rests. Its content draws its own surface and handles
+    /// its own scrolling; nil is a sheet that hugs its content.
+    let restTop: CGFloat?
+    /// This sheet's part of the stack: itself, then whatever was opened from it.
+    let open: [SheetKind]
+    let pages: [SheetPage]
     var onDismiss: () -> Void
+    var onBack: () -> Void
     let content: Content
 
     @GestureState private var drag: CGFloat = 0
+    /// Follows `open`, but holds still while the sheet drops away.
+    @State private var shown: [SheetKind] = []
+    @State private var rootHeight: CGFloat?
+    @State private var heights: [SheetKind: CGFloat] = [:]
 
-    @ViewBuilder private var surface: some View {
-        if bare {
+    private var isDeep: Bool { shown.count > 1 }
+    private var isTall: Bool { restTop != nil && !isDeep }
+    /// The height of whatever page is showing.
+    private var height: CGFloat? {
+        if isDeep, let top = shown.last { return heights[top] }
+        return restTop.map { size.height - $0 } ?? rootHeight
+    }
+
+    private var surface: some View {
+        ZStack(alignment: .bottom) {
+            root
+                .offset(x: isDeep ? -size.width : 0)
+
+            ForEach(pages, id: \.kind) { page in
+                hugging(page.view) { heights[page.kind] = $0 }
+                    .environment(\.sheetBack, onBack)
+                    .offset(x: page.kind == shown.last ? 0
+                                : shown.contains(page.kind) ? -size.width : size.width)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .bottom)
+        .background(alignment: .bottom) {
+            Palette.cardBG
+                .frame(height: height ?? 0)
+                .opacity(isTall ? 0 : 1)
+        }
+        .mask(alignment: .bottom) {
+            UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
+                                   topTrailingRadius: Layout.sheetCorner)
+                .frame(height: isTall ? size.height : height ?? size.height)
+        }
+        .animation(.easeOut(duration: 0.25), value: rootHeight)
+        .animation(.easeOut(duration: 0.25), value: heights)
+    }
+
+    @ViewBuilder private var root: some View {
+        if restTop != nil {
             content
         } else {
-            content
-                .padding(.top, 24)
-                .padding(.horizontal, Layout.margin)
-                .frame(width: size.width, alignment: .top)
-                .background(Palette.cardBG, in: UnevenRoundedRectangle(
-                    topLeadingRadius: Layout.sheetCorner,
-                    topTrailingRadius: Layout.sheetCorner))
-                .contentShape(Rectangle())
+            hugging(content) { rootHeight = $0 }
         }
+    }
+
+    /// Pinned to the top edge of the surface, so it rides up and down with it.
+    private func hugging(_ content: some View,
+                         measured: @escaping (CGFloat) -> Void) -> some View {
+        content
+            .padding(.top, 24)
+            .padding(.horizontal, Layout.margin)
+            .frame(width: size.width, alignment: .top)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured($0) }
+            .frame(height: height, alignment: .top)
     }
 
     var body: some View {
@@ -170,6 +251,9 @@ private struct BottomSheet<Content: View>: View {
             Scrim(isUp: isUp, onTap: onDismiss)
 
             surface
+                // Content swapped in as the sheet opens rides up with it
+                // instead of appearing where it will end up.
+                .geometryGroup()
                 .offset(y: isUp ? drag : size.height)
                 .animation(Layout.present, value: isUp)
                 .animation(Layout.slide, value: drag)
@@ -177,13 +261,22 @@ private struct BottomSheet<Content: View>: View {
                     DragGesture(coordinateSpace: .global)
                         .updating($drag) { v, state, _ in state = max(v.translation.height, 0) }
                         .onEnded { v in
-                            if v.translation.height > 80 { onDismiss() }
+                            if v.translation.height > 80 {
+                                onDismiss()
+                            } else if isDeep, v.translation.width > 80 {
+                                onBack()
+                            }
                         }
                 )
         }
         .blur(radius: isCovered ? Layout.scrimBlur : 0)
         .animation(.easeOut(duration: 0.25), value: isCovered)
         .allowsHitTesting(isUp && !isCovered)
+        .onChange(of: open, initial: true) { old, new in
+            guard !new.isEmpty else { return }
+            // Sideways only while it is already up.
+            if old.isEmpty { shown = new } else { withAnimation(Layout.push) { shown = new } }
+        }
     }
 }
 
@@ -194,8 +287,16 @@ struct SheetHeader: View {
     var wraps = false
     var onClose: () -> Void
 
+    @Environment(\.sheetBack) private var back
+
     var body: some View {
         HStack(alignment: wraps ? .top : .center) {
+            if let back {
+                RowControl(symbol: "chevron.left", ink: Palette.controlLine,
+                           line: Palette.controlLine)
+                    .contentShape(Rectangle().inset(by: -10))
+                    .onTapGesture(perform: back)
+            }
             title.font(Typeface.display(24))
                 .fixedSize(horizontal: false, vertical: wraps)
             Spacer(minLength: 0)

@@ -25,6 +25,8 @@ struct BookingContent: View {
                 }
                 // A different booking starts at the top with nothing typed.
                 .id(booking.id)
+                // It arrives as the sheet starts to rise, and must not fade.
+                .transition(.identity)
             }
         }
         .frame(width: size.width, height: size.height)

@@ -63,6 +63,9 @@ struct TripDetailView: View {
                      safeBottom: safeBottom, scrollOffset: scrollOffset),
             screenH: screenH,
             width: width,
+            // Its size when open, always: a map that resizes re-frames itself.
+            mapHeight: max(screenH - (stackTop + Layout.sliver) - Screen.bottom
+                           - Layout.sliver + Layout.sheetCorner, 1),
             onScroll: {
                 stack.scrollOffset = $0
                 // Pulled past the top: bring back the days gone by.
@@ -104,6 +107,7 @@ private struct SheetCard: View {
     let top: CGFloat
     let screenH: CGFloat
     let width: CGFloat
+    let mapHeight: CGFloat
     var onScroll: (CGFloat) -> Void
     var onTap: () -> Void
 
@@ -173,9 +177,7 @@ private struct SheetCard: View {
         case .notifications: NotificationSheet(isOverItinerary: expanded == .itinerary)
         case .map:
             // Down to where the itinerary docks, and under its round corners.
-            MapSheet(width: width,
-                     height: max(screenH - top - Screen.bottom - Layout.sliver + Layout.sheetCorner, 1),
-                     isExpanded: isExpanded)
+            MapSheet(width: width, height: mapHeight, isExpanded: isExpanded)
         case .itinerary: ItinerarySheet(isExpanded: isExpanded)
         }
     }

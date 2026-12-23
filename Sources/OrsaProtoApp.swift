@@ -155,11 +155,11 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { nav.greet() }
         }
-        // The clock runs only while home is in front of someone.
-        .task(id: scenePhase == .active && nav.current == .home && nav.greeting) {
-            guard scenePhase == .active, nav.current == .home, nav.greeting,
+        // The clock runs only while the greeting is in front of someone.
+        .task(id: scenePhase == .active ? nav.greetingPage : nil) {
+            guard scenePhase == .active, let page = nav.greetingPage,
                   (try? await Task.sleep(for: Layout.greeting)) != nil else { return }
-            nav.settle()
+            nav.settle(page)
         }
     }
 

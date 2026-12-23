@@ -25,7 +25,7 @@ struct BookingDetail: Identifiable {
     let hasEmail: Bool
     let groups: [Group]
 
-    init(segment: Segment, trip: String, typed: Bool) {
+    init(segment: Segment, trip: String, typed: Bool, place: String) {
         id = segment.id
         title = segment.title
         confirmation = typed ? "–" : "QXK7PL"
@@ -38,7 +38,9 @@ struct BookingDetail: Identifiable {
         }
         confirmed = segment.confirmed
         hasEmail = !typed
-        groups = Self.groups(segment.kind, code: segment.code, typed: typed)
+        // An activity's second line is its address.
+        groups = Self.groups(segment.kind, code: segment.code, typed: typed,
+                             address: segment.kind == .activity ? segment.subtitle ?? place : place)
     }
 
     init(booking: Booking, trip: String) {
@@ -51,18 +53,20 @@ struct BookingDetail: Identifiable {
         confirmed = booking.confirmed
         hasEmail = true
         groups = Self.groups(booking.segmentKind, code: booking.code, typed: false,
-                             address: booking.kind == .hotel ? booking.address : "")
+                             address: booking.address)
     }
 
     private static func groups(_ kind: Segment.Kind, code: String?, typed: Bool,
-                               address: String = "Puerto Escondido") -> [Group] {
+                               address: String) -> [Group] {
+        let airline = ["AM": "Aeroméxico", "DL": "Delta", "JL": "Japan Airlines",
+                       "TP": "TAP"][String((code ?? "").prefix(2))] ?? "American Airlines"
         func group(_ title: String, _ pairs: [(String, String)]) -> Group {
             Group(title: title,
                   fields: pairs.map { Field(label: $0.0, value: typed ? "" : $0.1) })
         }
         return switch kind {
         case .flight: [
-            group("Flight", [("Airline", "American Airlines"), ("Flight", code ?? "AA2656"),
+            group("Flight", [("Airline", airline), ("Flight", code ?? "AA2656"),
                              ("Departs", "12:21"), ("Arrives", "17:05")]),
             group("Seat", [("Cabin", "Main"), ("Seat", "14C"),
                            ("Terminal", "4"), ("Gate", "46B")]),
@@ -70,11 +74,11 @@ struct BookingDetail: Identifiable {
         case .stay: [
             group("Stay", [("Check in", "15:00"), ("Check out", "11:00"),
                            ("Nights", "3"), ("Room", "Ocean suite")]),
-            group("Property", [("Address", address), ("Phone", "+52 954 000 0000"),
+            group("Property", [("Address", address), ("Phone", "+1 310 000 0000"),
                                ("Guests", "2"), ("Rate", "Flexible")]),
         ]
         case .activity: [
-            group("Details", [("Time", "10:00"), ("Address", "3 Avenida Chapultepec"),
+            group("Details", [("Time", "10:00"), ("Address", address),
                               ("Guests", "2"), ("Notes", "Bring the tickets")]),
         ]
         }

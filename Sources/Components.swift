@@ -8,6 +8,9 @@ struct DropChip: View {
     let label: String?
     var symbol = "arrow.down"
     let isOn: Bool
+    var offInk = Palette.controlLine
+    /// Whether being on also shows the green dot.
+    var dotted = true
     var action: () -> Void
 
     var body: some View {
@@ -17,18 +20,18 @@ struct DropChip: View {
                     .font(Typeface.display(14))
                     .tracking(0.28)
                     .fixedSize()
-                    .foregroundStyle(isOn ? Palette.textDefault : Palette.controlLine)
+                    .foregroundStyle(isOn ? Palette.textDefault : offInk)
             }
             Image(systemName: symbol)
                 .font(.system(size: label == nil ? 13 : 10, weight: .semibold))
-                .foregroundStyle(isOn ? Palette.textDefault : Palette.controlLine)
+                .foregroundStyle(isOn ? Palette.textDefault : offInk)
                 .frame(width: 16, height: 16)
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
         .background(Palette.cardBG, in: RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .topTrailing) {
-            if isOn {
+            if isOn && dotted {
                 Circle().fill(Palette.added).frame(width: 6, height: 6).padding(6)
             }
         }

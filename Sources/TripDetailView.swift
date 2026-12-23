@@ -219,25 +219,62 @@ private struct MapSheet: View {
     let width: CGFloat
     let height: CGFloat
     let isExpanded: Bool
+    @Environment(Nav.self) private var nav
 
-    @State private var camera = MapCameraPosition.region(MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 15.83, longitude: -96.32),
-        span: MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.3)))
+    @State private var camera = MapCameraPosition.automatic
     @State private var isFar = false
 
     var body: some View {
-        Map(position: $camera)
-            // Keeps Apple's credit clear of the sheet that covers the foot.
-            .safeAreaPadding(.bottom, Layout.sheetCorner + 6)
-            .mapStyle(isFar ? .imagery(elevation: .realistic)
-                            : .standard(elevation: .realistic))
-            .onMapCameraChange { isFar = $0.camera.distance > 3_000_000 }
-            .frame(width: width, height: height)
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
-                                              topTrailingRadius: Layout.sheetCorner))
-            // Collapsed, a tap raises the sheet.
-            .allowsHitTesting(isExpanded)
-            .frame(maxWidth: .infinity, alignment: .top)
+        Map(position: $camera) {
+            ForEach(nav.pins) { pin in
+                if let at = pin.at {
+                    Marker(pin.title.replacingOccurrences(of: "Check in: ", with: "")
+                                    .replacingOccurrences(of: "Check out: ", with: ""),
+                           systemImage: symbol(pin.kind), coordinate: at)
+                        .tint(pin.kind.ink)
+                }
+            }
+        }
+        // Keeps Apple's credit clear of the sheet that covers the foot.
+        .safeAreaPadding(.bottom, Layout.sheetCorner + 6)
+        .mapStyle(isFar ? .imagery(elevation: .realistic)
+                        : .standard(elevation: .realistic))
+        .onMapCameraChange { isFar = $0.camera.distance > 3_000_000 }
+        .frame(width: width, height: height)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
+                                          topTrailingRadius: Layout.sheetCorner))
+        // Collapsed, a tap raises the sheet.
+        .allowsHitTesting(isExpanded)
+        .frame(maxWidth: .infinity, alignment: .top)
+        // Re-aim for each trip; panning is left alone after that.
+        .onChange(of: nav.openTrip?.id, initial: true) { _, open in
+            if open != nil { camera = .region(region) }
+        }
+    }
+
+    private func symbol(_ kind: Segment.Kind) -> String {
+        switch kind {
+        case .flight: "airplane"
+        case .stay: "bed.double.fill"
+        case .activity: "cup.and.saucer.fill"
+        }
+    }
+
+    /// Frames the trip's pins. With none, home.
+    private var region: MKCoordinateRegion {
+        let spots = nav.pins.compactMap(\.at)
+        let lats = spots.map(\.latitude), lons = spots.map(\.longitude)
+        guard let south = lats.min(), let north = lats.max(),
+              let west = lons.min(), let east = lons.max() else {
+            return MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 34.05, longitude: -118.24),
+                span: MKCoordinateSpan(latitudeDelta: 2, longitudeDelta: 2))
+        }
+        return MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: (south + north) / 2,
+                                           longitude: (west + east) / 2),
+            span: MKCoordinateSpan(latitudeDelta: max((north - south) * 1.6, 0.08),
+                                   longitudeDelta: max((east - west) * 1.6, 0.08)))
     }
 }
 
@@ -257,17 +294,14 @@ private struct ItinerarySheet: View {
                     .allowsHitTesting(isExpanded)
             }
             VStack(spacing: 2) {
-                ForEach(Mock.days) { day in
-                    let segments = nav.segments(on: day).filter(nav.shows)
-                    if !segments.isEmpty {
-                        DayHeader(day: day)
-                        ForEach(segments) { segment in
-                            SegmentRow(segment: segment, faded: nav.isOpenTripOver)
-                                .contentShape(Rectangle())
-                                .onTapGesture { nav.open(segment) }
-                                // A collapsed sheet raises instead.
-                                .allowsHitTesting(isExpanded)
-                        }
+                ForEach(nav.listedDays, id: \.day.id) { listed in
+                    DayHeader(day: listed.day, isEmpty: listed.segments.isEmpty)
+                    ForEach(listed.segments) { segment in
+                        SegmentRow(segment: segment, faded: nav.isOpenTripOver)
+                            .contentShape(Rectangle())
+                            .onTapGesture { nav.open(segment) }
+                            // A collapsed sheet raises instead.
+                            .allowsHitTesting(isExpanded)
                     }
                 }
             }
@@ -288,6 +322,11 @@ private struct FilterBar: View {
                 }
             }
             Spacer(minLength: 0)
+            // Dates with nothing on them (776:24864).
+            DropChip(label: nil, symbol: "eye", isOn: nav.showsEmptyDays,
+                     offInk: Palette.hairline, dotted: false) {
+                nav.showsEmptyDays.toggle()
+            }
         }
         .padding(.horizontal, Layout.margin)
         .padding(.vertical, 16)
@@ -300,16 +339,24 @@ private struct FilterBar: View {
 /// `c/date` — day number, weekday, and a right-aligned location.
 private struct DayHeader: View {
     let day: Day
+    let isEmpty: Bool
+
+    /// Grey, fainter with nothing on it; today is black with a red number.
+    private var ink: Color {
+        day.isToday ? Palette.textDefault : isEmpty ? Palette.controlLine : Palette.metaInk
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(day.number).frame(width: 14, alignment: .center)
+            Text(day.number)
+                .foregroundStyle(day.isToday ? Palette.planning : ink)
+                .frame(minWidth: 14, alignment: .center)
             Text(day.date)
             Spacer(minLength: 0)
             Text(day.place)
         }
         .font(Typeface.display(12))
-        .foregroundStyle(Palette.textDefault)
+        .foregroundStyle(ink)
         .padding(.horizontal, 12)
         .padding(.top, 24)
         .padding(.bottom, 8)

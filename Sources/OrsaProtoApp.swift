@@ -172,11 +172,11 @@ struct RootView: View {
                         isOpen: Bool) -> some View {
         // Always mounted, parked off the bottom when closed. Animating a plain
         // offset is far more predictable than relying on insertion transitions.
-        TripDetailView(trip: open ?? Mock.trips[0],
+        TripDetailView(trip: open ?? nav.shownTrip ?? Mock.trips[0],
                        width: size.width,
                        screenH: size.height,
                        headerBottom: headerBottom,
-                       isArchived: nav.archived.contains(open?.id ?? UUID()),
+                       isArchived: nav.archived.contains(open?.id ?? nav.shownTrip?.id ?? UUID()),
                        onMeta: nav.present)
             .offset(y: isOpen ? 0 : size.height)
             .allowsHitTesting(isOpen)
@@ -310,7 +310,7 @@ struct TripMeta: View {
 
             (Text(trip.span).foregroundStyle(Palette.rowTitle)
              // A trip made just now has no dates to count.
-             + Text(trip.span == "Dates to come" ? "" : "   12 days")
+             + Text(trip.span == "Dates to come" ? "" : "   \(trip.itinerary.count) days")
                  .foregroundStyle(Palette.metaDim))
                 .offset(y: DesignY.capTop(138, 14))
 

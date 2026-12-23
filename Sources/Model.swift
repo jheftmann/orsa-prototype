@@ -39,7 +39,7 @@ enum Layout {
     /// The floating add button sits this far from the right and bottom edges of
     /// the screen, home indicator included.
     static let addInset: CGFloat = 36
-    /// How long home's add button keeps its label.
+    /// How long the add button keeps its label on home and the first trip.
     static let greeting = Duration.seconds(3)
 
     /// One gutter for everything that sits against the screen edge.

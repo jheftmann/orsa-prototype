@@ -77,12 +77,17 @@ final class Nav {
     /// Last element is the current page; everything before it is a crumb the
     /// user can tap back to. Never empty.
     private(set) var path: [Route] = [.home] {
-        // Leaving home uses up the greeting, however far into it you were.
-        didSet { if oldValue.last == .home, current != .home { greeting = false } }
+        // Leaving a page uses up its greeting, however far into it you were.
+        didSet {
+            guard let old = oldValue.last, old != current else { return }
+            settle(old)
+        }
     }
     /// Home shows the add button with its label once each time the app is
     /// opened, then leaves it a plain +.
     private(set) var greeting = true
+    /// The same for the first trip page: once, not once per trip.
+    private(set) var tripGreeting = true
 
     private(set) var sheets: [SheetKind] = []
     /// The trip page's sheet that is up.
@@ -165,7 +170,7 @@ final class Nav {
         switch current {
         case .home: greeting ? "Create a trip" : nil
         case .trips: "Create a trip"
-        case .trip: panel != .itinerary || isOpenTripEmpty ? "Start planning" : nil
+        case .trip: tripGreeting ? "Start planning" : nil
         case .settings, .bookings: nil
         }
     }
@@ -280,11 +285,29 @@ final class Nav {
         present(.add)
     }
 
-    /// Arms the greeting again, for the next time the app is opened.
-    func greet() { greeting = true }
+    /// Arms the greetings again, for the next time the app is opened.
+    func greet() {
+        greeting = true
+        tripGreeting = true
+    }
+
+    /// The page in front, while its greeting is still up.
+    var greetingPage: Route? {
+        switch current {
+        case .home: greeting ? current : nil
+        case .trip: tripGreeting ? current : nil
+        default: nil
+        }
+    }
 
     /// The greeting has had its time.
-    func settle() { greeting = false }
+    func settle(_ page: Route) {
+        switch page {
+        case .home: greeting = false
+        case .trip: tripGreeting = false
+        default: break
+        }
+    }
 
     func addFromButton() {
         holding = nil

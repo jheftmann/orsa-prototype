@@ -7,6 +7,7 @@ enum SheetKind: Hashable {
     case filter(FilterKind)
     case tripSettings
     case confirmDelete
+    case add
 }
 
 enum FilterKind: String, CaseIterable {
@@ -65,14 +66,85 @@ final class Nav {
     /// user can tap back to. Never empty.
     private(set) var path: [Route] = [.home]
 
-    var adding = false
-    var draft = ""
-
     private(set) var sheets: [SheetKind] = []
     private(set) var filters: [FilterKind: Set<String>] = [:]
     private var deleted: Set<UUID> = []
+    private(set) var archived: Set<UUID> = []
+    private var created: [Trip] = []
+    /// Segments typed into "Add to this trip", by trip then day.
+    private var added: [UUID: [UUID: [Segment]]] = [:]
+    /// The "Added!" pill the add button turns into.
+    private(set) var toast = false
 
-    var trips: [Trip] { Mock.trips.filter { !deleted.contains($0.id) } }
+    /// Everything that still exists, newest first. All trips shows these.
+    var allTrips: [Trip] { (created + Mock.trips).filter { !deleted.contains($0.id) } }
+    /// Home leaves out the archived ones.
+    var trips: [Trip] { allTrips.filter { !archived.contains($0.id) } }
+
+    func crumb(_ route: Route) -> String {
+        if case .trip(let id) = route { return allTrips.first { $0.id == id }?.name ?? "Trip" }
+        return route.crumb
+    }
+
+    /// A trip made here starts empty; the mock ones share one itinerary.
+    func segments(on day: Day) -> [Segment] {
+        guard let id = openTrip?.id else { return day.segments }
+        let base = created.contains { $0.id == id } ? [] : day.segments
+        return base + (added[id]?[day.id] ?? [])
+    }
+
+    /// Stands in for the server reading a typed sentence.
+    func create(from text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if let trip = openTrip { addSegment(text, to: trip) } else { addTrip(text) }
+        dismissSheets()
+        toast = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            toast = false
+        }
+    }
+
+    private func addSegment(_ text: String, to trip: Trip) {
+        let day = Mock.days.first {
+            text.localizedCaseInsensitiveContains($0.date.prefix { $0 != "," })
+        } ?? Mock.days[0]
+        let weekday = String(day.date.prefix { $0 != "," })
+        let plain = text.replacingOccurrences(of: " on " + weekday, with: "",
+                                              options: .caseInsensitive)
+        let parts = plain.components(separatedBy: " at ")
+        let segment = Segment(kind: .activity,
+                              title: parts.count > 1 ? parts[1] : plain,
+                              code: nil,
+                              subtitle: parts.count > 1 ? parts[0] : nil,
+                              confirmed: false,
+                              titleInk: Palette.rowTitle)
+        added[trip.id, default: [:]][day.id, default: []].append(segment)
+        filters = [:]
+    }
+
+    private func addTrip(_ text: String) {
+        let place = text.components(separatedBy: " to ").dropFirst().joined(separator: " to ")
+            .split(separator: " ").first { $0.first?.isUppercase == true }
+        created.insert(Trip(name: place.map { "\($0) Trip" } ?? "New Trip",
+                            dates: "Dates to come", lead: "Your", tail: "is coming up",
+                            days: "soon", soonness: .later,
+                            place: place.map(String.init) ?? "", span: "Dates to come"),
+                       at: 0)
+    }
+
+    func archiveOpenTrip() {
+        guard let trip = openTrip else { return }
+        archived.insert(trip.id)
+        dismissSheets()
+        path = [.home, .trips]
+    }
+
+    func unarchiveOpenTrip() {
+        if let trip = openTrip { archived.remove(trip.id) }
+        dismissSheets()
+    }
 
     func present(_ sheet: SheetKind) {
         if !sheets.contains(sheet) { sheets.append(sheet) }
@@ -117,7 +189,7 @@ final class Nav {
     /// The open trip, if the current page is one.
     var openTrip: Trip? {
         guard case .trip(let id) = current else { return nil }
-        return Mock.trips.first { $0.id == id }
+        return allTrips.first { $0.id == id }
     }
 
     /// Navigating to somewhere already on the path pops back to it rather than

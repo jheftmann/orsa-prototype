@@ -34,15 +34,6 @@ enum Layout {
     /// becomes its close control.
     static let addButton: CGFloat = 48
 
-    /// Arbitrary for now; in the real app the sheet sizes to its content.
-    static let sheetHeight: CGFloat = 210
-    /// Inset of the add button from the sheet's top-right corner.
-    static let sheetButtonInset: CGFloat = 20
-
-    /// Sliver spacing multiplier while the create sheet is open — the stack
-    /// compresses so each card peeks at about half its usual height.
-    static let sheetCompression: CGFloat = 0.5
-
     /// One gutter for everything that sits against the screen edge.
     static let gutter: CGFloat = 16
 

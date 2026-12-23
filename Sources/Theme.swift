@@ -50,6 +50,7 @@ enum Palette {
     static let controlLine  = Color(hex: 0xc4c4c4)  // unselected row, close ring
     static let destructive  = Color(hex: 0xf87171)
     static let metaInk      = Color(hex: 0x8e8e8e)
+    static let added        = Color(hex: 0x00a749)  // the "Added!" pill
 }
 
 enum Typeface {
@@ -83,6 +84,7 @@ extension Layout {
     static let fabInset: CGFloat = 24
     /// Figma's background blur of 4 is about half that as a SwiftUI radius.
     static let scrimBlur: CGFloat = 2
+    static let toastWidth: CGFloat = 140
 }
 
 extension Typeface {

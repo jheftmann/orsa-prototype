@@ -162,7 +162,8 @@ struct RootView: View {
                  onAssign: nav.askToAssign,
                  onBookings: { changeView { nav.go(to: .bookings) } },
                  onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } },
-                 onArchive: { changeView { nav.go(to: .trips) } })
+                 onArchive: { changeView { nav.go(to: .trips) } },
+                 onPlan: nav.addFromButton)
             .opacity(isOpen ? 0 : 1)
             .allowsHitTesting(!isOpen)
             .animation(Layout.present, value: isOpen)

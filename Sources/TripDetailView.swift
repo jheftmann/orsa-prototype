@@ -63,7 +63,13 @@ struct TripDetailView: View {
                      safeBottom: safeBottom, scrollOffset: scrollOffset),
             screenH: screenH,
             width: width,
-            onScroll: { stack.scrollOffset = $0 },
+            onScroll: {
+                stack.scrollOffset = $0
+                // Pulled past the top: bring back the days gone by.
+                if panel == .itinerary, $0 < -Layout.pullForPast, !nav.showsPastDays {
+                    withAnimation(Layout.present) { nav.showsPastDays = true }
+                }
+            },
             onTap: {
                 stack.scrollOffset = 0
                 nav.panel = panel
@@ -297,7 +303,8 @@ private struct ItinerarySheet: View {
                 ForEach(nav.listedDays, id: \.day.id) { listed in
                     DayHeader(day: listed.day, isEmpty: listed.segments.isEmpty)
                     ForEach(listed.segments) { segment in
-                        SegmentRow(segment: segment, faded: nav.isOpenTripOver)
+                        SegmentRow(segment: segment,
+                                   faded: nav.isOpenTripOver || listed.day.isPast)
                             .contentShape(Rectangle())
                             .onTapGesture { nav.open(segment) }
                             // A collapsed sheet raises instead.
@@ -343,7 +350,8 @@ private struct DayHeader: View {
 
     /// Grey, fainter with nothing on it; today is black with a red number.
     private var ink: Color {
-        day.isToday ? Palette.textDefault : isEmpty ? Palette.controlLine : Palette.metaInk
+        day.isToday ? Palette.textDefault
+            : day.isPast || isEmpty ? Palette.controlLine : Palette.metaInk
     }
 
     var body: some View {

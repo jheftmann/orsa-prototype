@@ -234,6 +234,8 @@ struct Header: View {
             Color.clear
 
             crumbs
+                // Stop short of the avatar: 32 wide plus a 12 gap.
+                .padding(.trailing, 44)
                 .offset(y: DesignY.capTop(80, Self.crumbSize))
 
             Image("avatar")
@@ -241,7 +243,7 @@ struct Header: View {
                 .frame(width: 32, height: 32)
                 .clipShape(Circle())
                 .contentShape(Circle())
-                .offset(y: DesignY.fromTop(74))          // avatar box 74..106
+                .offset(y: DesignY.fromTop(73))          // avatar box 73..105
                 .onTapGesture(perform: onAvatar)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -250,12 +252,12 @@ struct Header: View {
         .background(Palette.pageBG)
     }
 
-    private static let crumbSize: CGFloat = 20
+    private static let crumbSize: CGFloat = 28
 
     /// An HStack rather than one concatenated `Text`, because each crumb needs
     /// its own tap target.
     private var crumbs: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(Array(path.enumerated()), id: \.offset) { i, route in
                 if i > 0 {
                     Text("/").foregroundStyle(Palette.textMuted)
@@ -263,6 +265,9 @@ struct Header: View {
                 Text(route.crumb)
                     .foregroundStyle(i == path.count - 1 ? Palette.textDefault
                                                          : Palette.textMuted)
+                    // Only the current crumb may shorten; earlier ones are
+                    // the way back and stay readable.
+                    .fixedSize(horizontal: i < path.count - 1, vertical: false)
                     .contentShape(Rectangle())
                     .onTapGesture { onCrumb(i) }
             }

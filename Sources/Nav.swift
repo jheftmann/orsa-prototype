@@ -18,7 +18,7 @@ enum Route: Hashable {
     var crumb: String {
         switch self {
         case .home: "Orsa"
-        case .trips: "Trips"
+        case .trips: "All trips"
         case .settings: "Account"
         case .bookings: "Bookings"
         case .trip(let id): Mock.trips.first { $0.id == id }?.name ?? "Trip"

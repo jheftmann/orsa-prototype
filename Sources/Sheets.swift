@@ -661,24 +661,27 @@ private struct AddContent: View {
                         onClose: onClose)
                 .padding(.bottom, 24)
 
-            TextField("", text: $text,
-                      prompt: Text(inTrip
-                                   ? "Dinner at The Odeon on Tuesday"
-                                   : "“I want to go to Japan in April and see the cherry blossoms”")
-                          .foregroundColor(Palette.controlLine),
-                      axis: .vertical)
+            TextField("", text: $text, axis: .vertical)
                 .font(Typeface.display(24))
                 .foregroundStyle(marks == nil ? Palette.textDefault : .clear)
                 .tint(Palette.textDefault)
                 .focused($typing)
-                // The field can't colour single words, so the colours lie over it.
+                // The field can't colour single words, and cuts a long hint off
+                // at one line, so both are drawn over it.
                 .overlay(alignment: .topLeading) {
-                    if let marks {
-                        Text(marks)
-                            .font(Typeface.display(24))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .allowsHitTesting(false)
+                    Group {
+                        if let marks {
+                            Text(marks)
+                        } else if text.isEmpty {
+                            Text(inTrip
+                                 ? "Dinner at The Odeon on Tuesday"
+                                 : "“I want to go to Japan in April and see the cherry blossoms”")
+                                .foregroundStyle(Palette.controlLine)
+                        }
                     }
+                    .font(Typeface.display(24))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .allowsHitTesting(false)
                 }
                 .frame(height: 170, alignment: .top)
                 .contentShape(Rectangle())

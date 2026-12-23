@@ -173,7 +173,7 @@ struct RootView: View {
                         isOpen: Bool) -> some View {
         // Always mounted, parked off the bottom when closed. Animating a plain
         // offset is far more predictable than relying on insertion transitions.
-        TripDetailView(trip: open ?? nav.shownTrip ?? Mock.trips[0],
+        TripDetailView(trip: open ?? nav.shownTrip ?? Mock.newYork,
                        width: size.width,
                        screenH: size.height,
                        headerBottom: headerBottom,

@@ -73,7 +73,7 @@ struct RootView: View {
                         .opacity(isOpen ? 0 : 1)
                 }
                 .animation(Layout.push, value: pushed)
-                .animation(Layout.present, value: isOpen)
+                .animation(Layout.slide, value: isOpen)
 
             // Content slides left as Settings pushes in over it.
             home(size: size, headerBottom: headerBottom, isOpen: isOpen)
@@ -122,8 +122,8 @@ struct RootView: View {
                         y: size.height - Layout.addInset - Layout.addButton)
                 .opacity(hidesAdd && !nav.toast ? 0 : 1)
                 .allowsHitTesting(!hidesAdd && !nav.toast)
-                .animation(Layout.slide, value: nav.toast)
-                .animation(Layout.slide, value: nav.addLabel)
+                .animation(Layout.quick, value: nav.toast)
+                .animation(Layout.quick, value: nav.addLabel)
                 .animation(Layout.push, value: pushed)
             }
             .blur(radius: nav.sheets.isEmpty ? 0 : Layout.scrimBlur)
@@ -178,7 +178,7 @@ struct RootView: View {
                  onPlan: nav.addFromButton)
             .opacity(isOpen ? 0 : 1)
             .allowsHitTesting(!isOpen)
-            .animation(Layout.present, value: isOpen)
+            .animation(Layout.slide, value: isOpen)
     }
 
     private func detail(open: Trip?, size: CGSize, headerBottom: CGFloat,
@@ -193,7 +193,7 @@ struct RootView: View {
                        onMeta: nav.present)
             .offset(y: isOpen ? 0 : size.height)
             .allowsHitTesting(isOpen)
-            .animation(Layout.present, value: isOpen)
+            .animation(Layout.slide, value: isOpen)
     }
 
     private var addWidth: CGFloat {

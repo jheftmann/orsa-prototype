@@ -170,6 +170,30 @@ private struct Scrim: View {
     }
 }
 
+/// The top edge of a scrolling sheet, for the sheet that carries it.
+struct SheetTopKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// Animates how far the sheet has risen, not where it is, so the distance can
+/// be measured as it opens and still be the one used.
+private struct Rise: ViewModifier, Animatable {
+    var progress: CGFloat
+    let distance: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(y: (1 - progress) * distance)
+    }
+}
+
 private struct BottomSheet<Content: View>: View {
     let isUp: Bool
     /// Another layer is above this one.
@@ -190,6 +214,8 @@ private struct BottomSheet<Content: View>: View {
     @State private var shown: [SheetKind] = []
     @State private var rootHeight: CGFloat?
     @State private var heights: [SheetKind: CGFloat] = [:]
+    /// Where a tall sheet's top has been scrolled to.
+    @State private var tallTop: CGFloat?
 
     private var isDeep: Bool { shown.count > 1 }
     private var isTall: Bool { restTop != nil && !isDeep }
@@ -197,6 +223,13 @@ private struct BottomSheet<Content: View>: View {
     private var height: CGFloat? {
         if isDeep, let top = shown.last { return heights[top] }
         return restTop.map { size.height - $0 } ?? rootHeight
+    }
+
+    /// How far down the sheet parks: just its own height, and a touch more so
+    /// the bounce on closing doesn't peek back.
+    private var travel: CGFloat {
+        let own = isTall ? size.height - (tallTop ?? restTop ?? 0) : height ?? size.height
+        return own + 12
     }
 
     private var surface: some View {
@@ -214,16 +247,18 @@ private struct BottomSheet<Content: View>: View {
         .frame(width: size.width, height: size.height, alignment: .bottom)
         .background(alignment: .bottom) {
             Palette.cardBG
-                .frame(height: height ?? 0)
+                .frame(height: (height ?? 0) + Layout.bounceRoom)
+                .offset(y: Layout.bounceRoom)
                 .opacity(isTall ? 0 : 1)
         }
         .mask(alignment: .bottom) {
             UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
                                    topTrailingRadius: Layout.sheetCorner)
-                .frame(height: isTall ? size.height : height ?? size.height)
+                .frame(height: (isTall ? size.height : height ?? size.height) + Layout.bounceRoom)
+                .offset(y: Layout.bounceRoom)
         }
-        .animation(.easeOut(duration: 0.25), value: rootHeight)
-        .animation(.easeOut(duration: 0.25), value: heights)
+        .animation(Layout.slide, value: rootHeight)
+        .animation(Layout.slide, value: heights)
     }
 
     @ViewBuilder private var root: some View {
@@ -254,9 +289,10 @@ private struct BottomSheet<Content: View>: View {
                 // Content swapped in as the sheet opens rides up with it
                 // instead of appearing where it will end up.
                 .geometryGroup()
-                .offset(y: isUp ? drag : size.height)
-                .animation(Layout.present, value: isUp)
-                .animation(Layout.slide, value: drag)
+                .offset(y: drag)
+                .modifier(Rise(progress: isUp ? 1 : 0, distance: travel))
+                .animation(Layout.slide, value: isUp)
+                .animation(Layout.quick, value: drag)
                 .gesture(
                     DragGesture(coordinateSpace: .global)
                         .updating($drag) { v, state, _ in state = max(v.translation.height, 0) }
@@ -269,6 +305,7 @@ private struct BottomSheet<Content: View>: View {
                         }
                 )
         }
+        .onPreferenceChange(SheetTopKey.self) { tallTop = $0 }
         .blur(radius: isCovered ? Layout.scrimBlur : 0)
         .animation(.easeOut(duration: 0.25), value: isCovered)
         .allowsHitTesting(isUp && !isCovered)
@@ -736,6 +773,18 @@ private struct AddContent: View {
     @State private var read = false
     @FocusState private var typing: Bool
 
+    // From the CMS in the real app: orsa-docs, technical/cms-content.md.
+    private static let tripExamples = [
+        "I want to go to Japan in April and see the cherry blossoms",
+        "A week in Oaxaca for Día de Muertos",
+        "A long weekend in New York for a friend’s wedding",
+    ]
+    private static let bookingExamples = [
+        "Dinner at The Odeon on Tuesday",
+        "Flight to Tokyo on April 3 at 11am",
+        "Three nights at the Ace Hotel from Friday",
+    ]
+
     /// Stands in for the server: the words that only join the parts.
     private static let joiners: Set<String> = ["at", "on", "in", "from", "to", "with", "for"]
 
@@ -776,10 +825,8 @@ private struct AddContent: View {
                         if let marks {
                             Text(marks)
                         } else if text.isEmpty {
-                            Text(inTrip
-                                 ? "Dinner at The Odeon on Tuesday"
-                                 : "“I want to go to Japan in April and see the cherry blossoms”")
-                                .foregroundStyle(Palette.controlLine)
+                            ExampleHint(examples: inTrip ? Self.bookingExamples : Self.tripExamples,
+                                        running: isUp)
                         }
                     }
                     .font(Typeface.display(24))
@@ -816,6 +863,33 @@ private struct AddContent: View {
             typing = up
             if up { text = "" }
         }
+    }
+}
+
+/// The empty field's example sentence, changing while the sheet is up.
+private struct ExampleHint: View {
+    let examples: [String]
+    let running: Bool
+
+    @State private var index = 0
+    @State private var faded = false
+
+    var body: some View {
+        Text(examples[index % examples.count])
+            .foregroundStyle(Palette.controlLine)
+            .opacity(faded ? 0 : 1)
+            .task(id: running) {
+                guard running else { return }
+                // Each opening starts from the first.
+                index = 0
+                faded = false
+                while (try? await Task.sleep(for: Layout.exampleDwell)) != nil {
+                    withAnimation(.easeOut(duration: 0.35)) { faded = true }
+                    guard (try? await Task.sleep(for: .seconds(0.35))) != nil else { return }
+                    index += 1
+                    withAnimation(.easeIn(duration: 0.35)) { faded = false }
+                }
+            }
     }
 }
 

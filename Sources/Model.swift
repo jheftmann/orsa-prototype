@@ -36,6 +36,8 @@ enum Layout {
     /// "atom / add button" in Figma — the circle that opens the create sheet and
     /// becomes its close control.
     static let addButton: CGFloat = 48
+    /// How long home's add button keeps its label.
+    static let greeting = Duration.seconds(3)
 
     /// One gutter for everything that sits against the screen edge.
     static let gutter: CGFloat = 16

@@ -76,7 +76,13 @@ enum Route: Hashable {
 final class Nav {
     /// Last element is the current page; everything before it is a crumb the
     /// user can tap back to. Never empty.
-    private(set) var path: [Route] = [.home]
+    private(set) var path: [Route] = [.home] {
+        // Leaving home uses up the greeting, however far into it you were.
+        didSet { if oldValue.last == .home, current != .home { greeting = false } }
+    }
+    /// Home shows the add button with its label once each time the app is
+    /// opened, then leaves it a plain +.
+    private(set) var greeting = true
 
     private(set) var sheets: [SheetKind] = []
     /// The trip page's sheet that is up.
@@ -157,7 +163,8 @@ final class Nav {
     /// What the add button says; nil leaves it a plain +.
     var addLabel: String? {
         switch current {
-        case .home, .trips: "Create a trip"
+        case .home: greeting ? "Create a trip" : nil
+        case .trips: "Create a trip"
         case .trip: panel != .itinerary || isOpenTripEmpty ? "Start planning" : nil
         case .settings, .bookings: nil
         }
@@ -273,6 +280,12 @@ final class Nav {
         dismissSheets()
         present(.add)
     }
+
+    /// Arms the greeting again, for the next time the app is opened.
+    func greet() { greeting = true }
+
+    /// The greeting has had its time.
+    func settle() { greeting = false }
 
     func addFromButton() {
         holding = nil

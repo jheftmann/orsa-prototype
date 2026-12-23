@@ -67,7 +67,7 @@ struct TripDetailView: View {
                 stack.scrollOffset = $0
                 // Pulled past the top: bring back the days gone by.
                 if panel == .itinerary, $0 < -Layout.pullForPast, !nav.showsPastDays {
-                    withAnimation(Layout.present) { nav.showsPastDays = true }
+                    withAnimation(Layout.slide) { nav.showsPastDays = true }
                 }
             },
             onTap: {

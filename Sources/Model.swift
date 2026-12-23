@@ -52,11 +52,13 @@ enum Layout {
     /// expanded card can travel up over the header before its content ends.
     static let overscroll: CGFloat = 260
 
-    /// Card expand/collapse. Quick, with a little overshoot as it lands.
-    static var slide: Animation { .spring(response: 0.34, dampingFraction: 0.68) }
+    /// How far a sheet's surface runs on below the screen, so the overshoot
+    /// never shows a gap under it.
+    static let bounceRoom: CGFloat = 80
 
-    /// Pushing into a trip — slightly longer, barely any bounce.
-    static var present: Animation { .spring(response: 0.42, dampingFraction: 0.82) }
+    /// Every vertical slide: sheets, the trip page's cards, opening a trip.
+    /// Quick, with a little overshoot as it lands.
+    static var slide: Animation { .spring(response: 0.34, dampingFraction: 0.68) }
 
     /// Changing views (horizontal). Vertical motion is reserved for layers
     /// *within* a view; horizontal means you've gone somewhere else.

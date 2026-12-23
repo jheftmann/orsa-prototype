@@ -214,16 +214,18 @@ private struct BottomSheet<Content: View>: View {
         .frame(width: size.width, height: size.height, alignment: .bottom)
         .background(alignment: .bottom) {
             Palette.cardBG
-                .frame(height: height ?? 0)
+                .frame(height: (height ?? 0) + Layout.bounceRoom)
+                .offset(y: Layout.bounceRoom)
                 .opacity(isTall ? 0 : 1)
         }
         .mask(alignment: .bottom) {
             UnevenRoundedRectangle(topLeadingRadius: Layout.sheetCorner,
                                    topTrailingRadius: Layout.sheetCorner)
-                .frame(height: isTall ? size.height : height ?? size.height)
+                .frame(height: (isTall ? size.height : height ?? size.height) + Layout.bounceRoom)
+                .offset(y: Layout.bounceRoom)
         }
-        .animation(.easeOut(duration: 0.25), value: rootHeight)
-        .animation(.easeOut(duration: 0.25), value: heights)
+        .animation(Layout.slide, value: rootHeight)
+        .animation(Layout.slide, value: heights)
     }
 
     @ViewBuilder private var root: some View {
@@ -255,7 +257,7 @@ private struct BottomSheet<Content: View>: View {
                 // instead of appearing where it will end up.
                 .geometryGroup()
                 .offset(y: isUp ? drag : size.height)
-                .animation(Layout.present, value: isUp)
+                .animation(Layout.slide, value: isUp)
                 .animation(Layout.slide, value: drag)
                 .gesture(
                     DragGesture(coordinateSpace: .global)

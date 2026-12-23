@@ -62,9 +62,13 @@ struct ScrollingSheet<Content: View>: View {
                             .padding(.bottom, max(keyboard.height, Screen.bottom))
                     }
                     .frame(maxWidth: .infinity, minHeight: surfaceHeight, alignment: .top)
-                    .background(Palette.cardBG, in: surface)
+                    .background {
+                        surface.fill(Palette.cardBG)
+                            .padding(.bottom, -Layout.bounceRoom)
+                    }
                 }
             }
+            .scrollClipDisabled()
             .scrollIndicators(.hidden)
             // The padding above handles the keyboard; letting the system avoid
             // it too shoves the whole page up.

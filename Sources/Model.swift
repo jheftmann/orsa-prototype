@@ -61,23 +61,60 @@ enum Soonness { case soon, later
     var color: Color { self == .soon ? Palette.soonSoon : Palette.soonLater }
 }
 
-/// A booking not yet attached to a trip. Drawn as the coloured cards in the
-/// home strip. `ghost` is the outlined variant, whose meaning isn't defined in
-/// the design yet (spec F10).
+/// A confirmation that has arrived. Unassigned ones are the coloured cards on
+/// home and along the top of Bookings. `ghost` is the outlined variant, whose
+/// meaning isn't defined in the design yet (spec F10).
 struct Booking: Identifiable {
-    enum Kind { case flight, hotel }
-    let id = UUID()
+    enum Kind { case flight, hotel, activity }
+    /// Shared with the itinerary segment that stands for the same booking.
+    var id = UUID()
     let kind: Kind
     let title: String
     let meta: [String]
-    let ghost: Bool
+    var ghost = false
+    /// nil until it is assigned.
+    var trip: UUID? = nil
+    var code: String? = nil
+    var detail: String? = nil
+    var address = "Ebisu, Tokyo"
+    var confirmed = true
+    var traveler = "Traveler 1"
+    /// Sort keys for the mock data, as month and day.
+    var booked = 0
+    var travel = 0
 
-    var label: String { kind == .flight ? "FLIGHT" : "HOTEL" }
-    var icon: String { kind == .flight ? "icon-travel" : "icon-hotel" }
-    var fill: Color? { ghost ? nil : (kind == .flight ? Palette.flightCard : Palette.hotelCard) }
+    var label: String {
+        switch kind { case .flight: "FLIGHT"; case .hotel: "HOTEL"; case .activity: "ACTIVITY" }
+    }
+    /// `c/category tag`, as the Bookings cards name it.
+    var category: String {
+        switch kind { case .flight: "Transport"; case .hotel: "Stay"; case .activity: "Activity" }
+    }
+    /// The filter and detail-sheet wording.
+    var type: String {
+        switch kind { case .flight: "Travel"; case .hotel: "Stays"; case .activity: "Activities" }
+    }
+    var segmentKind: Segment.Kind {
+        switch kind { case .flight: .flight; case .hotel: .stay; case .activity: .activity }
+    }
+    var icon: String { segmentKind.icon }
+    var fill: Color? {
+        ghost ? nil : (kind == .hotel ? Palette.hotelCard : Palette.flightCard)
+    }
     var ink: Color { ghost ? Palette.textDefault : Palette.textSubtle }
     var labelInk: Color { ghost ? Palette.ghostBorder : Palette.textSubtle }
     var metaInk: Color { ghost ? Palette.ghostMeta : Palette.cardMeta }
+
+    var segment: Segment {
+        Segment(id: id, kind: segmentKind, title: title, code: code, subtitle: detail,
+                confirmed: confirmed, titleInk: Palette.rowTitle)
+    }
+}
+
+enum BookingSort: String, CaseIterable {
+    case newest = "Newest"
+    case booked = "Date booked"
+    case travel = "Date of travel"
 }
 
 /// The trip-card sentence is one weight throughout; only the colour changes per
@@ -112,7 +149,7 @@ struct Segment: Identifiable {
             }
         }
     }
-    let id = UUID()
+    var id = UUID()
     let kind: Kind
     let title: String
     let code: String?
@@ -143,14 +180,47 @@ enum Mock {
              soonness: .later, place: "Huatulco", span: "April 21-May 2"),
     ]
 
-    static let bookings = [
+    /// Newest first: the unassigned three, then what is already on a trip.
+    static let bookings: [Booking] = unassigned + itinerary + elsewhere
+
+    private static let unassigned = [
         Booking(kind: .flight, title: "LAX -OAX",
-                meta: ["Round trip", "Sep 3-Oct 12"], ghost: false),
+                meta: ["Round trip", "Sep 3-Oct 12"], booked: 612, travel: 903),
         Booking(kind: .hotel, title: "Tokyu Stay Shibuya Ebusu",
-                meta: ["Sep 3-Oct 12"], ghost: false),
+                meta: ["Sep 3-Oct 12"], booked: 520, travel: 905),
         Booking(kind: .hotel, title: "Tokyu Stay Shibuya Ebusu",
-                meta: ["Sep 3-Oct 12"], ghost: true),
+                meta: ["Sep 3-Oct 12"], ghost: true, confirmed: false,
+                traveler: "Traveler 2", booked: 701, travel: 910),
     ]
+
+    /// The itinerary rows that came from a confirmation, under the same ids.
+    private static var itinerary: [Booking] {
+        func booking(_ day: Int, _ row: Int, _ kind: Booking.Kind, _ meta: [String],
+                     booked: Int, traveler: String = "Traveler 1") -> Booking {
+            let s = days[day].segments[row]
+            return Booking(id: s.id, kind: kind, title: s.title, meta: meta,
+                           trip: trips[0].id, code: s.code, detail: s.subtitle,
+                           address: "Puerto Escondido", confirmed: s.confirmed,
+                           traveler: traveler, booked: booked, travel: 421 + day)
+        }
+        return [
+            booking(0, 0, .flight, ["American Airlines", "April 21"], booked: 302),
+            booking(0, 1, .hotel, ["April 21-23"], booked: 215),
+            booking(1, 0, .activity, ["April 22"], booked: 410, traveler: "Traveler 2"),
+            booking(2, 1, .flight, ["American Airlines", "April 23"], booked: 303),
+        ]
+    }
+
+    private static var elsewhere: [Booking] {
+        [
+            Booking(kind: .flight, title: "LAX-CGK", meta: ["Japan Airlines", "Sep 3"],
+                    trip: trips[1].id, code: "JL61", detail: "Departure at 11:40",
+                    booked: 118, travel: 903),
+            Booking(kind: .hotel, title: "Hoshinoya Tokyo", meta: ["Oct 2-6"],
+                    trip: trips[1].id, detail: "Check in at 15:00",
+                    traveler: "Traveler 2", booked: 126, travel: 1002),
+        ]
+    }
 
     // Copy verbatim from the design, including its errors (spec F8).
     static let days = [

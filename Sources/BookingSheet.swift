@@ -49,9 +49,23 @@ struct BookingContent: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ink, lineWidth: 1))
             }
             row("Confirmation") { value(booking.confirmation) }
-            row("Trip") { value(booking.trip) }
+            // Only a confirmation can be moved; the move dialog (915:31326)
+            // is the assign sheet.
+            let movable = nav.bookings.first { $0.id == booking.id }
+            row("Trip") {
+                HStack(spacing: 6) {
+                    value(booking.trip)
+                    if movable != nil {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Palette.controlLine)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if let movable { nav.askToAssign(movable) } }
             row("Type") { value(booking.type) }
-            row("Traveler") { value("Traveler 1") }
+            row("Traveler") { value(booking.traveler) }
         }
     }
 

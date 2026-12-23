@@ -17,7 +17,8 @@ struct BookingDetail: Identifiable {
     let id: UUID
     let title: String
     let confirmation: String
-    let trip: String
+    var trip: String
+    let traveler: String
     let type: String
     let confirmed: Bool
     /// Typed segments have no email behind them.
@@ -29,6 +30,7 @@ struct BookingDetail: Identifiable {
         title = segment.title
         confirmation = typed ? "–" : "QXK7PL"
         self.trip = trip
+        traveler = "Traveler 1"
         type = switch segment.kind {
         case .flight: "Travel"
         case .stay: "Stays"
@@ -39,16 +41,17 @@ struct BookingDetail: Identifiable {
         groups = Self.groups(segment.kind, code: segment.code, typed: typed)
     }
 
-    init(booking: Booking) {
+    init(booking: Booking, trip: String) {
         id = booking.id
         title = booking.title
         confirmation = "QXK7PL"
-        trip = "Unassigned"
-        type = booking.kind == .flight ? "Travel" : "Stays"
-        confirmed = true
+        self.trip = trip
+        traveler = booking.traveler
+        type = booking.type
+        confirmed = booking.confirmed
         hasEmail = true
-        groups = Self.groups(booking.kind == .flight ? .flight : .stay, code: nil, typed: false,
-                             address: booking.kind == .hotel ? "Ebisu, Tokyo" : "")
+        groups = Self.groups(booking.segmentKind, code: booking.code, typed: false,
+                             address: booking.kind == .hotel ? booking.address : "")
     }
 
     private static func groups(_ kind: Segment.Kind, code: String?, typed: Bool,

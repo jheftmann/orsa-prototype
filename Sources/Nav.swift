@@ -80,6 +80,9 @@ final class Nav {
     private(set) var sheets: [SheetKind] = []
     /// The trip page's sheet that is up.
     var panel = Panel.itinerary
+    /// The eye in the filter bar: whether dates with nothing on them show.
+    var showsEmptyDays = false
+    private var lastTrip: UUID?
     private var renamed: [UUID: String] = [:]
     /// Notices closed with their ×, by trip.
     private var dismissed: [UUID: Set<Int>] = [:]
@@ -116,14 +119,36 @@ final class Nav {
     /// Past and archived.
     var earlierTrips: [Trip] { allTrips.filter { $0.isPast || archived.contains($0.id) } }
 
+    /// What the trip page draws: the open trip, or the one just left, so the
+    /// page keeps its contents while it slides away.
+    var shownTrip: Trip? { openTrip ?? allTrips.first { $0.id == lastTrip } }
+
     var isOpenTripOver: Bool {
-        guard let trip = openTrip else { return false }
+        guard let trip = shownTrip else { return false }
         return trip.isPast || archived.contains(trip.id)
     }
 
     /// Nothing on the itinerary at all, filters aside.
     var isOpenTripEmpty: Bool {
-        openTrip != nil && Mock.days.allSatisfy { segments(on: $0).isEmpty }
+        shownTrip.map { $0.itinerary.allSatisfy { segments(on: $0).isEmpty } } ?? false
+    }
+
+    /// The dates to list and what is on each. Days already gone by drop off a
+    /// trip that is under way; empty ones wait for the eye.
+    var listedDays: [(day: Day, segments: [Segment])] {
+        (shownTrip?.itinerary ?? []).compactMap { day in
+            let rows = segments(on: day).filter(shows)
+            return day.isPast || (rows.isEmpty && !showsEmptyDays) ? nil : (day, rows)
+        }
+    }
+
+    /// One per place, following the filters.
+    var pins: [Segment] {
+        var seen: Set<String> = []
+        return (shownTrip?.itinerary ?? []).flatMap { segments(on: $0) }.filter(shows).filter {
+            guard let at = $0.at else { return false }
+            return seen.insert("\(at.latitude),\(at.longitude)").inserted
+        }
     }
 
     /// What the add button says; nil leaves it a plain +.
@@ -136,9 +161,8 @@ final class Nav {
     }
 
     var notices: [Notice] {
-        guard let trip = openTrip, !created.contains(where: { $0.id == trip.id }),
-              !isOpenTripOver else { return [] }
-        return Mock.notices.filter { !(dismissed[trip.id] ?? []).contains($0.id) }
+        guard let trip = shownTrip, !isOpenTripOver else { return [] }
+        return (Mock.notices[trip.id] ?? []).filter { !(dismissed[trip.id] ?? []).contains($0.id) }
     }
 
     func dismiss(_ notice: Notice) {
@@ -161,7 +185,7 @@ final class Nav {
 
     /// What "Share itinerary" hands to the system share sheet.
     var itineraryText: String {
-        let days = Mock.days.compactMap { day -> String? in
+        let days = (openTrip?.itinerary ?? []).compactMap { day -> String? in
             let rows = segments(on: day)
             return rows.isEmpty ? nil
                 : ([day.date] + rows.map { "• " + $0.title }).joined(separator: "\n")
@@ -218,7 +242,8 @@ final class Nav {
         if typed, let assigned = bookings.first(where: { $0.id == segment.id }) {
             return open(assigned)
         }
-        booking = BookingDetail(segment: segment, trip: openTrip?.name ?? "", typed: typed)
+        booking = BookingDetail(segment: segment, trip: openTrip?.name ?? "", typed: typed,
+                                place: openTrip?.place ?? "")
         present(.booking)
     }
 
@@ -238,7 +263,12 @@ final class Nav {
         for (other, days) in added {
             added[other] = days.mapValues { $0.filter { $0.id != moving.id } }
         }
-        added[trip, default: [:]][Mock.days[0].id, default: []].append(moving.segment)
+        // On its own date; outside the trip's dates, on the first day still ahead.
+        if let itinerary = allTrips.first(where: { $0.id == trip })?.itinerary,
+           let day = itinerary.first(where: { $0.monthDay == moving.travel })
+            ?? itinerary.first(where: { !$0.isPast }) {
+            added[trip, default: [:]][day.id, default: []].append(moving.segment)
+        }
         if booking?.id == moving.id { booking?.trip = tripName(trip) }
         dismissSheet()
         flash()
@@ -287,12 +317,10 @@ final class Nav {
         return route.crumb
     }
 
-    /// A trip made here starts empty; the mock ones share one itinerary.
     func segments(on day: Day) -> [Segment] {
-        guard let id = openTrip?.id else { return day.segments }
-        // The mock trips share one itinerary; anything moved leaves it.
-        let base = created.contains { $0.id == id }
-            ? [] : day.segments.filter { assigned[$0.id] == nil }
+        guard let id = shownTrip?.id else { return day.segments }
+        // Anything moved to a trip in this run is listed under `added`.
+        let base = day.segments.filter { assigned[$0.id] == nil }
         return (base + (added[id]?[day.id] ?? [])).filter { !deletedBookings.contains($0.id) }
     }
 
@@ -313,9 +341,10 @@ final class Nav {
     }
 
     private func addSegment(_ text: String, to trip: Trip) {
-        let day = Mock.days.first {
+        let ahead = trip.itinerary.filter { !$0.isPast }
+        guard let day = ahead.first(where: {
             text.localizedCaseInsensitiveContains($0.date.prefix { $0 != "," })
-        } ?? Mock.days[0]
+        }) ?? ahead.first else { return }
         let weekday = String(day.date.prefix { $0 != "," })
         let plain = text.replacingOccurrences(of: " on " + weekday, with: "",
                                               options: .caseInsensitive)
@@ -336,7 +365,9 @@ final class Nav {
         created.insert(Trip(name: place.map { "\($0) Trip" } ?? "New Trip",
                             dates: "Dates to come", lead: "Your", tail: "is coming up",
                             days: "soon", soonness: .later,
-                            place: place.map(String.init) ?? "", span: "Dates to come"),
+                            place: place.map(String.init) ?? "", span: "Dates to come",
+                            itinerary: [Day(number: "1", date: "Date to come",
+                                            place: place.map(String.init) ?? "", segments: [])]),
                        at: 0)
     }
 
@@ -424,9 +455,11 @@ final class Nav {
     /// pushing a second copy, so home → trip → Orsa cannot leave two `home`
     /// crumbs behind.
     func go(to route: Route) {
-        if case .trip = route {
+        if case .trip(let id) = route {
+            lastTrip = id
             filters = [:]
             panel = .itinerary
+            showsEmptyDays = false
         }
         if route == .bookings {
             bookingFilters = [:]

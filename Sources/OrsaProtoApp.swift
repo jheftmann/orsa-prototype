@@ -26,6 +26,7 @@ struct RootView: View {
     @State private var nav = Nav()
     @State private var keyboard = Keyboard()
     @State private var screen = ScreenWatcher()
+    @Environment(\.scenePhase) private var scenePhase
 
     /// UIHostingController translates the whole root upward when the keyboard
     /// appears, and `.ignoresSafeArea(.keyboard)` does not prevent it. Measured
@@ -149,6 +150,17 @@ struct RootView: View {
         // Without this, SwiftUI shoves the whole root up when the keyboard opens.
         // The sheet is positioned from `Keyboard.height` instead.
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        // `.background` only: pulling down Control Centre or peeking at the app
+        // switcher is not leaving.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { nav.greet() }
+        }
+        // The clock runs only while home is in front of someone.
+        .task(id: scenePhase == .active && nav.current == .home && nav.greeting) {
+            guard scenePhase == .active, nav.current == .home, nav.greeting,
+                  (try? await Task.sleep(for: Layout.greeting)) != nil else { return }
+            nav.settle()
+        }
     }
 
     private func home(size: CGSize, headerBottom: CGFloat, isOpen: Bool) -> some View {
@@ -207,6 +219,8 @@ struct RootView: View {
                 .opacity(nav.toast ? 1 : 0)
         }
             .frame(width: addWidth, height: Layout.addButton)
+            // The label fades out inside the shrinking pill, not past it.
+            .clipShape(Capsule())
             .contentShape(Capsule())
             .onTapGesture { nav.addFromButton() }
     }

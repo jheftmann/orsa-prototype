@@ -1,6 +1,27 @@
 import SwiftUI
 import Observation
 
+/// A layer that dims the page. Outside the path: it never appears in the
+/// breadcrumb, and going anywhere closes it.
+enum SheetKind: Hashable {
+    case filter(FilterKind)
+    case tripSettings
+    case confirmDelete
+}
+
+enum FilterKind: String, CaseIterable {
+    case type, status, traveler
+
+    var options: [String] {
+        switch self {
+        case .type: ["Travel", "Stays", "Activities"]
+        case .status: ["Confirmed", "Not confirmed"]
+        // Mock segments have no traveler, so this one filters nothing.
+        case .traveler: ["Traveler 1", "Traveler 2"]
+        }
+    }
+}
+
 /// Where the user is.
 ///
 /// A path, not a set of flags. The prototype previously used three independent
@@ -47,6 +68,50 @@ final class Nav {
     var adding = false
     var draft = ""
 
+    private(set) var sheets: [SheetKind] = []
+    private(set) var filters: [FilterKind: Set<String>] = [:]
+    private var deleted: Set<UUID> = []
+
+    var trips: [Trip] { Mock.trips.filter { !deleted.contains($0.id) } }
+
+    func present(_ sheet: SheetKind) {
+        if !sheets.contains(sheet) { sheets.append(sheet) }
+    }
+
+    func dismissSheet() { _ = sheets.popLast() }
+    func dismissSheets() { sheets = [] }
+
+    func isCovered(_ sheet: SheetKind) -> Bool {
+        sheets.contains(sheet) && sheets.last != sheet
+    }
+
+    func apply(_ kind: FilterKind, _ choice: Set<String>) {
+        filters[kind] = choice
+        dismissSheet()
+    }
+
+    /// Does this segment survive the applied filters? An empty filter passes all.
+    func shows(_ segment: Segment) -> Bool {
+        let type = switch segment.kind {
+        case .flight: "Travel"
+        case .stay: "Stays"
+        case .activity: "Activities"
+        }
+        let status = segment.confirmed ? "Confirmed" : "Not confirmed"
+        func passes(_ kind: FilterKind, _ value: String) -> Bool {
+            let chosen = filters[kind] ?? []
+            return chosen.isEmpty || chosen.contains(value)
+        }
+        return passes(.type, type) && passes(.status, status)
+    }
+
+    /// Lands on home: the page being looked at no longer exists.
+    func deleteOpenTrip() {
+        if let trip = openTrip { deleted.insert(trip.id) }
+        dismissSheets()
+        popToRoot()
+    }
+
     var current: Route { path.last ?? .home }
 
     /// The open trip, if the current page is one.
@@ -59,6 +124,7 @@ final class Nav {
     /// pushing a second copy, so home → trip → Orsa cannot leave two `home`
     /// crumbs behind.
     func go(to route: Route) {
+        if case .trip = route { filters = [:] }
         if let i = path.firstIndex(of: route) {
             path.removeSubrange((i + 1)...)
         } else {

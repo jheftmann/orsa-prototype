@@ -72,6 +72,8 @@ struct RootView: View {
             .allowsHitTesting(false)
 
             ZStack(alignment: .topLeading) {
+            // Everything a sheet dims, grouped so it can be blurred as one.
+            ZStack(alignment: .topLeading) {
             Palette.pageBG
 
             Header(safeTop: Screen.top,
@@ -104,7 +106,7 @@ struct RootView: View {
             // with current state while its *content* stayed stale, so Trips
             // slid in showing Settings. Same failure as the sheet stack in
             // TripDetailView, same fix — park each one off-screen instead.
-            TripsView(width: size.width, screenH: size.height,
+            TripsView(trips: nav.trips, width: size.width, screenH: size.height,
                       headerBottom: headerBottom,
                       onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } })
                 .offset(x: nav.current == .trips ? 0 : size.width)
@@ -141,6 +143,14 @@ struct RootView: View {
                 .animation(Layout.slide, value: buttonTop)
                 .animation(Layout.push, value: pushed)
             }
+            .blur(radius: nav.sheets.isEmpty ? 0 : Layout.scrimBlur)
+            // Behind the blur so its soft edges never show the window.
+            .background(Palette.pageBG)
+            .animation(.easeOut(duration: 0.25), value: nav.sheets.isEmpty)
+
+            SheetHost(nav: nav, size: size)
+            }
+            .environment(nav)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             // Cancel the hosting controller's keyboard translation so the header
             // stays genuinely fixed. Card compression is applied separately.
@@ -164,6 +174,7 @@ struct RootView: View {
 
     private func home(headerBottom: CGFloat, isOpen: Bool) -> some View {
         HomeView(headerBottom: headerBottom,
+                 trips: nav.trips,
                  onOpen: { trip in changeView { nav.go(to: .trip(trip.id)) } },
                  onArchive: { changeView { nav.go(to: .trips) } })
             .opacity(isOpen ? 0 : 1)
@@ -179,7 +190,8 @@ struct RootView: View {
                        width: size.width,
                        screenH: size.height,
                        headerBottom: headerBottom,
-                       sliverSpacing: spacing)
+                       sliverSpacing: spacing,
+                       onSettings: { closeSheet(); nav.present(.tripSettings) })
             .offset(y: isOpen ? 0 : size.height)
             .allowsHitTesting(isOpen)
             .animation(Layout.present, value: isOpen)
@@ -210,6 +222,7 @@ struct RootView: View {
     /// navigation would strand a half-typed draft on an unrelated screen.
     private func changeView(_ change: () -> Void) {
         closeSheet()
+        nav.dismissSheets()
         change()
     }
 }
@@ -281,6 +294,7 @@ struct Header: View {
 /// `Frame 46` — location, span, and the calendar/share icons.
 struct TripMeta: View {
     let trip: Trip
+    var onSettings: () -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -297,6 +311,9 @@ struct TripMeta: View {
             HStack(spacing: 12) {
                 Image("icon-calendar").renderingMode(.template)
                 Image("icon-share").renderingMode(.template)
+                Image("icon-settings").renderingMode(.template)
+                    .contentShape(Rectangle().inset(by: -12))
+                    .onTapGesture(perform: onSettings)
             }
             .foregroundStyle(Palette.iconStroke)
             .frame(maxWidth: .infinity, alignment: .trailing)

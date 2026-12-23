@@ -773,6 +773,17 @@ private struct AddContent: View {
     @State private var read = false
     @FocusState private var typing: Bool
 
+    private static let tripExamples = [
+        "I want to go to Japan in April and see the cherry blossoms",
+        "A week in Oaxaca for Día de Muertos",
+        "A long weekend in New York for a friend’s wedding",
+    ]
+    private static let bookingExamples = [
+        "Dinner at The Odeon on Tuesday",
+        "Flight to Tokyo on April 3 at 11am",
+        "Three nights at the Ace Hotel from Friday",
+    ]
+
     /// Stands in for the server: the words that only join the parts.
     private static let joiners: Set<String> = ["at", "on", "in", "from", "to", "with", "for"]
 
@@ -813,10 +824,8 @@ private struct AddContent: View {
                         if let marks {
                             Text(marks)
                         } else if text.isEmpty {
-                            Text(inTrip
-                                 ? "Dinner at The Odeon on Tuesday"
-                                 : "“I want to go to Japan in April and see the cherry blossoms”")
-                                .foregroundStyle(Palette.controlLine)
+                            ExampleHint(examples: inTrip ? Self.bookingExamples : Self.tripExamples,
+                                        running: isUp)
                         }
                     }
                     .font(Typeface.display(24))
@@ -853,6 +862,33 @@ private struct AddContent: View {
             typing = up
             if up { text = "" }
         }
+    }
+}
+
+/// The empty field's example sentence, changing while the sheet is up.
+private struct ExampleHint: View {
+    let examples: [String]
+    let running: Bool
+
+    @State private var index = 0
+    @State private var faded = false
+
+    var body: some View {
+        Text("“\(examples[index % examples.count])”")
+            .foregroundStyle(Palette.controlLine)
+            .opacity(faded ? 0 : 1)
+            .task(id: running) {
+                guard running else { return }
+                // Each opening starts from the first.
+                index = 0
+                faded = false
+                while (try? await Task.sleep(for: Layout.exampleDwell)) != nil {
+                    withAnimation(.easeOut(duration: 0.35)) { faded = true }
+                    guard (try? await Task.sleep(for: .seconds(0.35))) != nil else { return }
+                    index += 1
+                    withAnimation(.easeIn(duration: 0.35)) { faded = false }
+                }
+            }
     }
 }
 

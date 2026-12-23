@@ -56,6 +56,9 @@ enum Layout {
     /// never shows a gap under it.
     static let bounceRoom: CGFloat = 80
 
+    /// How long each example sentence shows in an empty field.
+    static let exampleDwell: Duration = .seconds(3)
+
     /// Every vertical slide: sheets, the trip page's cards, opening a trip.
     /// A little overshoot as it lands. Each moves its own height in the same
     /// time, so a tall sheet travels faster and they feel alike.
